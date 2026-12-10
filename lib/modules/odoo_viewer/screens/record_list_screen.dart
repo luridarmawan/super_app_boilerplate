@@ -7,6 +7,7 @@ import 'package:module_interface/module_interface.dart';
 import '../field_format.dart';
 import '../view_arch.dart';
 import 'viewer_common.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 /// Daftar record sebuah action Odoo, digambar dari definisi tampilan daftarnya.
 ///
@@ -230,8 +231,7 @@ class _OdooRecordListScreenState extends State<OdooRecordListScreen> {
               )
             : null,
       ),
-      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
-      body: SafeArea(top: false, child: _buildBody()),
+      body: _buildBody(),
     );
   }
 
@@ -251,7 +251,7 @@ class _OdooRecordListScreenState extends State<OdooRecordListScreen> {
       child: ListView.builder(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(bottom: 24 + systemNavBarHeight(context)),
         itemCount: _rows.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) return _buildHeader(theme);

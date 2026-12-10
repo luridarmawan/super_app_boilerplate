@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
 
+import '../../../shared/widgets/system_nav_padding.dart';
+
 /// Odoo mengirim `false` untuk kolom teks yang kosong.
 String odooText(dynamic value) => value is String ? value : '';
 
@@ -157,11 +159,7 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
               child: const Icon(Icons.person_add_alt_1),
             )
           : null,
-      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(onRefresh: _reload, child: _buildBody(theme)),
-      ),
+      body: RefreshIndicator(onRefresh: _reload, child: _buildBody(theme)),
     );
   }
 
@@ -193,7 +191,7 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
     return ListView.builder(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 88),
+      padding: EdgeInsets.only(bottom: 88 + systemNavBarHeight(context)),
       itemCount: _rows.length + 1,
       itemBuilder: (context, index) {
         if (index == _rows.length) return _buildFooter();

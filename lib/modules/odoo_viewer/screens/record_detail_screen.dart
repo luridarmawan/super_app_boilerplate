@@ -4,6 +4,7 @@ import 'package:module_interface/module_interface.dart';
 import '../field_format.dart';
 import '../view_arch.dart';
 import 'viewer_common.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 /// Detail satu record (baca saja), digambar dari definisi tampilan form Odoo.
 ///
@@ -73,19 +74,15 @@ class _OdooRecordDetailScreenState extends State<OdooRecordDetailScreen> {
     final name = record?['display_name'];
     return Scaffold(
       appBar: AppBar(title: Text(name is String && name.isNotEmpty ? name : 'Detail')),
-      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
-      body: SafeArea(
-        top: false,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : record == null
-            ? ViewerMessage(
-                icon: Icons.cloud_off,
-                text: _error ?? 'Could not load this record.',
-                onRetry: _load,
-              )
-            : RefreshIndicator(onRefresh: _load, child: _buildRecord(record)),
-      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : record == null
+          ? ViewerMessage(
+              icon: Icons.cloud_off,
+              text: _error ?? 'Could not load this record.',
+              onRetry: _load,
+            )
+          : RefreshIndicator(onRefresh: _load, child: _buildRecord(record)),
     );
   }
 
@@ -144,7 +141,7 @@ class _OdooRecordDetailScreenState extends State<OdooRecordDetailScreen> {
     final title = record['display_name'];
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 16, bottom: 24),
+      padding: EdgeInsets.only(top: 16, bottom: 24 + systemNavBarHeight(context)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

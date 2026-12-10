@@ -149,6 +149,12 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   testWidgets('menu, list and detail are built from the Odoo view definitions', (tester) async {
+    // Bilah navigasi sistem 48: layar tetap sampai ke tepi bawah, daftar diberi padding 48.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     OdooImage.clearCache();
     final server = _Odoo();
@@ -175,6 +181,10 @@ void main() {
 
     await tester.tap(find.widgetWithText(ListTile, 'Orders'));
     await _settle(tester);
+
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(tester.getRect(find.byType(ListView)).bottom, 800);
+    expect((list.padding as EdgeInsets).bottom, 24 + 48);
 
     // Daftar: kolom dari tampilan list, filter bawaan dari search_default_sales.
     expect(find.text('2 record(s)'), findsOneWidget);

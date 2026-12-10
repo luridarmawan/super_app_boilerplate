@@ -4,6 +4,8 @@ import 'package:module_interface/module_interface.dart';
 
 import 'viewer_common.dart';
 
+import '../../../shared/widgets/system_nav_padding.dart';
+
 /// Menu sebuah aplikasi Odoo: submenu dan layar yang bisa dibuka.
 ///
 /// Menu yang membuka daftar/form sebuah model bisa diketuk. Jenis lain (laporan, dashboard,
@@ -52,20 +54,16 @@ class _OdooAppMenuScreenState extends State<OdooAppMenuScreen> {
     final app = tree?[widget.menuId];
     return Scaffold(
       appBar: AppBar(title: Text(app?.name ?? 'Odoo')),
-      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
-      body: SafeArea(
-        top: false,
-        child: _error != null
-            ? ViewerMessage(icon: Icons.cloud_off, text: _error!, onRetry: _load)
-            : tree == null
-            ? const Center(child: CircularProgressIndicator())
-            : app == null
-            ? const ViewerMessage(
-                icon: Icons.block,
-                text: 'This app is not available for your account.',
-              )
-            : _buildMenu(tree, app),
-      ),
+      body: _error != null
+          ? ViewerMessage(icon: Icons.cloud_off, text: _error!, onRetry: _load)
+          : tree == null
+          ? const Center(child: CircularProgressIndicator())
+          : app == null
+          ? const ViewerMessage(
+              icon: Icons.block,
+              text: 'This app is not available for your account.',
+            )
+          : _buildMenu(tree, app),
     );
   }
 
@@ -79,7 +77,10 @@ class _OdooAppMenuScreenState extends State<OdooAppMenuScreen> {
     if (tiles.isEmpty) {
       return const ViewerMessage(icon: Icons.menu_open, text: 'This app has no menus.');
     }
-    return ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: tiles);
+    return ListView(
+      padding: EdgeInsets.only(top: 8, bottom: 8 + systemNavBarHeight(context)),
+      children: tiles,
+    );
   }
 
   /// Menu berisi submenu menjadi judul kelompok; menu ber-action menjadi baris.

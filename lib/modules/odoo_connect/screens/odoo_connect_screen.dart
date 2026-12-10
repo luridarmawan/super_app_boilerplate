@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
 
 import '../../module_registry.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 /// `MODULE_ODOO_CONNECT_LABEL_VISIBLE`: tampilkan label server, database, versi, dan level di
 /// kartu user. Baku true; hanya nilai `false` yang menyembunyikannya.
@@ -92,103 +93,99 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
     final apps = _visible;
     return Scaffold(
       appBar: AppBar(title: const Text('Odoo Connect')),
-      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-          onRefresh: () => _load(refresh: true),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                sliver: SliverToBoxAdapter(child: _ServerCard(session: _odoo.session)),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-                sliver: SliverToBoxAdapter(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Apps you can access',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+      body: RefreshIndicator(
+        onRefresh: () => _load(refresh: true),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverToBoxAdapter(child: _ServerCard(session: _odoo.session)),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Apps you can access',
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    if (!_loading && _error == null)
+                      Text(
+                        '${apps.length}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      if (!_loading && _error == null)
-                        Text(
-                          '${apps.length}',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (_apps.length > 8)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                sliver: SliverToBoxAdapter(
+                  child: SearchBar(
+                    controller: _search,
+                    hintText: 'Search apps',
+                    leading: const Icon(Icons.search),
+                    elevation: const WidgetStatePropertyAll(0),
+                    onChanged: (_) => setState(() {}),
                   ),
                 ),
               ),
-              if (_apps.length > 8)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  sliver: SliverToBoxAdapter(
-                    child: SearchBar(
-                      controller: _search,
-                      hintText: 'Search apps',
-                      leading: const Icon(Icons.search),
-                      elevation: const WidgetStatePropertyAll(0),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+            if (_loading)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _Message(
+                  icon: Icons.cloud_off,
+                  text: _error!,
+                  action: FilledButton(onPressed: _load, child: const Text('Retry')),
                 ),
-              if (_loading)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_error != null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _Message(
-                    icon: Icons.cloud_off,
-                    text: _error!,
-                    action: FilledButton(onPressed: _load, child: const Text('Retry')),
-                  ),
-                )
-              else if (apps.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _Message(
-                    icon: Icons.apps_outage,
-                    text: _apps.isEmpty
-                        ? 'This account has no Odoo apps available.'
-                        : 'No apps match your search.',
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 130,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      // Tinggi tetap, bukan rasio: ikon 48 + jarak dan padding 32, lalu tiga baris
-                      // teks (nama dua baris + nama modul) yang ikut ukuran huruf perangkat.
-                      mainAxisExtent: 80 + MediaQuery.textScalerOf(context).scale(64),
-                    ),
-                    itemCount: apps.length,
-                    itemBuilder: (context, index) {
-                      final app = apps[index];
-                      return _AppTile(
-                        app: app,
-                        // Rute modul aplikasi ini yang menangani aplikasi Odoo tersebut, bila ada.
-                        route: ModuleRegistry.odooAppRoute(app.module, menuId: app.id),
-                        dedicated: ModuleRegistry.hasDedicatedOdooApp(app.module),
-                      );
-                    },
-                  ),
+              )
+            else if (apps.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _Message(
+                  icon: Icons.apps_outage,
+                  text: _apps.isEmpty
+                      ? 'This account has no Odoo apps available.'
+                      : 'No apps match your search.',
                 ),
-            ],
-          ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + systemNavBarHeight(context)),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 130,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    // Tinggi tetap, bukan rasio: ikon 48 + jarak dan padding 32, lalu tiga baris
+                    // teks (nama dua baris + nama modul) yang ikut ukuran huruf perangkat.
+                    mainAxisExtent: 80 + MediaQuery.textScalerOf(context).scale(64),
+                  ),
+                  itemCount: apps.length,
+                  itemBuilder: (context, index) {
+                    final app = apps[index];
+                    return _AppTile(
+                      app: app,
+                      // Rute modul aplikasi ini yang menangani aplikasi Odoo tersebut, bila ada.
+                      route: ModuleRegistry.odooAppRoute(app.module, menuId: app.id),
+                      dedicated: ModuleRegistry.hasDedicatedOdooApp(app.module),
+                    );
+                  },
+                ),
+              ),
+          ],
         ),
       ),
     );
