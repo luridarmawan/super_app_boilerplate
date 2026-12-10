@@ -17,13 +17,14 @@ Versi Odoo yang didukung: **19 dan 20**. Tidak perlu modul tambahan di server.
 2. [Server pilihan user](#server-pilihan-user)
 3. [Cara kerja login](#cara-kerja-login)
 4. [Memakai data Odoo dari modul](#memakai-data-odoo-dari-modul)
-5. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
-6. [Gambar dan foto profil](#gambar-dan-foto-profil)
-7. [Versi Odoo](#versi-odoo)
-8. [Batasan saat ini](#batasan-saat-ini)
-9. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
-10. [Pemecahan masalah](#pemecahan-masalah)
-11. [Berkas terkait](#berkas-terkait)
+5. [Modul terpasang dan hak akses](#modul-terpasang-dan-hak-akses)
+6. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
+7. [Gambar dan foto profil](#gambar-dan-foto-profil)
+8. [Versi Odoo](#versi-odoo)
+9. [Batasan saat ini](#batasan-saat-ini)
+10. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
+11. [Pemecahan masalah](#pemecahan-masalah)
+12. [Berkas terkait](#berkas-terkait)
 
 ---
 
@@ -87,11 +88,11 @@ Perilakunya:
 - **Lupa sandi** membuka halaman reset milik server yang sedang diisi di field URL.
 
 Untuk modul: aplikasi generik tidak bisa mengasumsikan aplikasi Odoo apa yang terpasang di server
-user. Model dari modul `base` (`res.partner`, `res.users`, ...) selalu ada; untuk model lain,
-tangani `OdooException` saat model tidak tersedia, atau periksa dulu lewat `ir.model`:
+user. Model dari modul `base` (`res.partner`, `res.users`, ...) selalu ada; untuk yang lain,
+periksa dulu, lihat [Modul terpasang dan hak akses](#modul-terpasang-dan-hak-akses):
 
 ```dart
-final hasSales = await odoo.searchCount('ir.model', domain: [['model', '=', 'sale.order']]) > 0;
+final hasSales = await odoo.hasModule('sale') && await odoo.can('sale.order', 'read');
 ```
 
 Dari kode, server aktif bisa dibaca dan diganti lewat `OdooClient`:
@@ -178,7 +179,8 @@ await odoo.rpc('/my_module/endpoint', {'key': 'value'});
 | `callKw` | Panggil method model apa pun |
 | `rpc` | Panggil rute JSON-RPC apa pun di server |
 | `fetchBytes` | Unduh berkas/gambar dengan sesi |
-| `session` | Sesi aktif: `uid`, `db`, `major`, `partnerId`, `companyId`, `context` |
+| `installedModules`, `hasModule`, `userApps`, `can`, `hasGroup` | Modul terpasang dan hak akses user |
+| `session` | Sesi aktif: `uid`, `db`, `major`, `partnerId`, `companyId`, `context`, `isAdmin`, `isInternalUser` |
 
 Catatan pemakaian:
 
@@ -191,6 +193,67 @@ Catatan pemakaian:
 - **Hak akses** mengikuti user yang login, sama seperti di web Odoo.
 - **User berganti.** Modul yang menyimpan data di provider perlu memantau `sessionUserIdProvider`
   agar dimuat ulang saat user berganti, lihat [Modular.md](./Modular.md).
+
+---
+
+## Modul terpasang dan hak akses
+
+Dipakai untuk menampilkan hanya menu dan tombol yang memang boleh dipakai user. Semua pemeriksaan
+dijawab server Odoo untuk user yang sedang login.
+
+```dart
+final odoo = OdooClient.instance;
+
+// Modul apa yang terpasang di server?
+final modules = await odoo.installedModules();      // ['base', 'contacts', 'sale', ...]
+if (await odoo.hasModule('sale')) { ... }
+
+// Aplikasi apa yang tampil untuk user ini di web Odoo?
+final apps = await odoo.userApps();
+for (final app in apps) {
+  print('${app.name} (${app.module})');             // Sales (sale)
+}
+
+// Hak akses pada model
+final canCreate = await odoo.can('res.partner', 'create');
+final canDelete = await odoo.can('res.partner', 'unlink');
+final canEditThis = await odoo.can('res.partner', 'write', ids: [partnerId]);
+
+// Keanggotaan grup
+final isSalesManager = await odoo.hasGroup('sales_team.group_sale_manager');
+
+// Dari sesi, tanpa bertanya ke server
+odoo.session!.isAdmin;          // grup Access Rights
+odoo.session!.isSystem;         // grup Settings
+odoo.session!.isInternalUser;   // false untuk user portal
+```
+
+| Method | Jawaban | Sumber di Odoo |
+|---|---|---|
+| `installedModules()` / `hasModule(name)` | Nama teknis modul yang terpasang di server | `/web/session/modules` |
+| `userApps()` | Menu utama yang tampil bagi user, sudah disaring hak akses | `ir.ui.menu` → `load_menus` |
+| `can(model, operation)` | Hak `read` / `create` / `write` / `unlink` di tingkat model | `has_access` pada model |
+| `can(model, operation, ids: [...])` | Sama, ditambah aturan per record untuk record itu | `has_access` pada record |
+| `hasGroup(xmlId)` | Keanggotaan grup | `has_group` pada `res.users` |
+
+Catatan:
+
+- **Terpasang belum tentu boleh dipakai.** `installedModules()` menjawab apa yang ada di server;
+  `userApps()` dan `can()` menjawab apa yang boleh dipakai user ini. Untuk menu aplikasi, pakai
+  `userApps()` atau `can()`.
+- **Yang tidak ada dijawab `false`.** `can()` untuk model yang tidak ada di server, dan
+  `hasGroup()` untuk grup yang tidak ada, mengembalikan `false`, bukan error.
+- **Membaca tidak perlu diperiksa per record.** Hasil `searchRead` otomatis hanya berisi record
+  yang boleh dilihat user.
+- **Jawaban disimpan selama sesi** dan dikosongkan saat logout atau user berganti. Bila admin
+  mengubah hak akses di tengah sesi, panggil `odoo.clearAccessCache()` atau login ulang.
+- **`ir.model` dan `ir.model.data` tidak bisa dibaca user biasa**, jadi jangan dipakai untuk
+  memeriksa keberadaan model; pakai `hasModule()` atau `can()`.
+- Pemeriksaan ini hanya untuk tampilan. Server tetap menolak operasi yang tidak diizinkan dan
+  mengirim pesannya lewat `OdooException`.
+
+Cara memanggilnya dikumpulkan di adapter versi (`OdooApi.accessCheck`, `groupCheck`, `menuLoad`),
+karena nama method ini berubah antar versi Odoo. Sudah diperiksa ke server Odoo 19.
 
 ---
 
@@ -214,6 +277,9 @@ ENABLE_MODULE_ODOO_CONTACTS=true
 | `odoo_contacts_module.dart` | Definisi modul, rute, ikon dashboard, menu |
 | `screens/contacts_screen.dart` | Daftar: `searchRead` dengan domain pencarian, paginasi, tarik-untuk-muat-ulang |
 | `screens/contact_form_screen.dart` | Form: `read`, `create`, `write`, `unlink`, pesan kesalahan dari Odoo |
+
+Tombol tambah, simpan, dan hapus mengikuti hak akses user lewat `can()`: user yang tidak boleh
+menghapus kontak tidak melihat tombol hapus.
 
 Untuk modul di atas model lain, salin modul ini lalu ganti nama model dan daftar `fields`.
 

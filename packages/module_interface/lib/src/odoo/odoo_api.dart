@@ -47,6 +47,26 @@ abstract class OdooApi {
     ],
   };
 
+  /// Daftar nama modul yang terpasang di server (boleh dibaca user biasa).
+  String get installedModulesPath => '/web/session/modules';
+
+  /// Pemanggilan untuk menanyakan hak [operation] (`read`, `create`, `write`, `unlink`) pada
+  /// [model]; [ids] kosong berarti hak di tingkat model, berisi berarti record itu juga dihitung.
+  ({String method, List<dynamic> args}) accessCheck(List<int> ids, String operation) =>
+      (method: 'has_access', args: [ids, operation]);
+
+  /// Pemanggilan pada `res.users` untuk menanyakan keanggotaan grup [groupXmlId] milik [uid].
+  ({String method, List<dynamic> args}) groupCheck(int uid, String groupXmlId) => (
+    method: 'has_group',
+    args: [
+      [uid],
+      groupXmlId,
+    ],
+  );
+
+  /// Pemanggilan pada `ir.ui.menu` untuk memuat menu yang tampil bagi user.
+  ({String method, List<dynamic> args}) get menuLoad => (method: 'load_menus', args: [false]);
+
   /// Path gambar sebuah record, mis. foto user. Butuh kredensial sesi saat diunduh.
   String imagePath(String model, int id, String field) => '/web/image/$model/$id/$field';
 }

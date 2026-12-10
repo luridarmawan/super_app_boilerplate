@@ -25,13 +25,34 @@ class _OdooContactFormScreenState extends State<OdooContactFormScreen> {
   bool _loading = false;
   bool _saving = false;
   String? _loadError;
+  // Hak user pada kontak ini; tombol yang tidak boleh dipakai disembunyikan.
+  bool _canWrite = true;
+  bool _canDelete = false;
 
   bool get _isNew => widget.id == null;
 
   @override
   void initState() {
     super.initState();
-    if (!_isNew) _load();
+    if (!_isNew) {
+      _load();
+      _loadAccess();
+    }
+  }
+
+  Future<void> _loadAccess() async {
+    try {
+      final id = widget.id!;
+      final canWrite = await _odoo.can('res.partner', 'write', ids: [id]);
+      final canDelete = await _odoo.can('res.partner', 'unlink', ids: [id]);
+      if (!mounted) return;
+      setState(() {
+        _canWrite = canWrite;
+        _canDelete = canDelete;
+      });
+    } catch (_) {
+      // Tanpa jawaban, server tetap yang memutuskan saat disimpan.
+    }
   }
 
   @override
@@ -142,7 +163,7 @@ class _OdooContactFormScreenState extends State<OdooContactFormScreen> {
       appBar: AppBar(
         title: Text(_isNew ? 'New Contact' : 'Edit Contact'),
         actions: [
-          if (!_isNew && !_loading && _loadError == null)
+          if (!_isNew && _canDelete && !_loading && _loadError == null)
             IconButton(
               icon: const Icon(Icons.delete_outline),
               tooltip: 'Delete',
@@ -226,7 +247,7 @@ class _OdooContactFormScreenState extends State<OdooContactFormScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || !_canWrite ? null : _save,
             icon: _saving
                 ? const SizedBox(
                     width: 18,

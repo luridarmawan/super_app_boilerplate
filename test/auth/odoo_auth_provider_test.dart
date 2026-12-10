@@ -356,6 +356,76 @@ void main() {
     expect(OdooConfig.originOf(''), '');
   });
 
+  group('modules and access rights', () {
+    test('session flags, installed modules and the user apps', () async {
+      server.on(
+        '/web/session/authenticate',
+        result: {..._sessionInfo(), 'is_admin': false, 'is_system': false, 'is_internal_user': true},
+        cookie: 'sid-1',
+      );
+      server.on(_usersRead, result: []);
+      await auth.signInWithEmailAndPassword(email: 'budi', password: 'pw');
+      expect(client.session!.isAdmin, isFalse);
+      expect(client.session!.isInternalUser, isTrue);
+
+      server.on('/web/session/modules', result: ['base', 'contacts', 'sale']);
+      expect(await client.hasModule('sale'), isTrue);
+      expect(await client.hasModule('stock'), isFalse);
+      // Jawaban disimpan selama sesi.
+      expect(server.requests.where((r) => r.uri.path == '/web/session/modules').length, 1);
+
+      // Bentuk jawaban load_menus Odoo 19.
+      server.on('/web/dataset/call_kw/ir.ui.menu/load_menus', result: {
+        'root': {'id': false, 'name': 'root', 'children': [199, 437]},
+        '199': {'id': 199, 'name': 'Contacts', 'xmlid': 'contacts.menu_contacts', 'children': []},
+        '437': {'id': 437, 'name': 'Sales', 'xmlid': 'sale.sale_menu_root', 'children': [438]},
+        '438': {'id': 438, 'name': 'Orders', 'xmlid': 'sale.sale_order_menu', 'children': []},
+      });
+      final apps = await client.userApps();
+      expect(apps.map((a) => a.name), ['Contacts', 'Sales']);
+      expect(apps.last.module, 'sale');
+      expect(server.params('/web/dataset/call_kw/ir.ui.menu/load_menus')['args'], [false]);
+    });
+
+    test('can() and hasGroup() ask Odoo and treat refusals as false', () async {
+      await signIn();
+      const partnerAccess = '/web/dataset/call_kw/res.partner/has_access';
+      server.on(partnerAccess, result: true);
+      expect(await client.can('res.partner', 'write'), isTrue);
+      expect(server.params(partnerAccess)['args'], [<int>[], 'write']);
+      expect(await client.can('res.partner', 'write', ids: [12]), isTrue);
+      expect(server.params(partnerAccess)['args'], [
+        [12],
+        'write',
+      ]);
+
+      // Model yang tidak ada, atau tidak boleh disentuh sama sekali.
+      server.on(
+        '/web/dataset/call_kw/stock.picking/has_access',
+        error: _rpcError('builtins.KeyError', 'stock.picking'),
+      );
+      expect(await client.can('stock.picking', 'read'), isFalse);
+
+      const hasGroup = '/web/dataset/call_kw/res.users/has_group';
+      server.on(hasGroup, result: false);
+      expect(await client.hasGroup('base.group_system'), isFalse);
+      expect(server.params(hasGroup)['args'], [
+        [7],
+        'base.group_system',
+      ]);
+
+      // Jawaban tingkat model disimpan; logout mengosongkannya.
+      final asked = server.requests.where((r) => r.uri.path == partnerAccess).length;
+      await client.can('res.partner', 'write');
+      expect(server.requests.where((r) => r.uri.path == partnerAccess).length, asked);
+      server.on('/web/session/destroy', result: null);
+      await auth.signOut();
+      await signIn();
+      await client.can('res.partner', 'write');
+      expect(server.requests.where((r) => r.uri.path == partnerAccess).length, asked + 1);
+    });
+  });
+
   group('custom server', () {
     OdooClient custom({String baseUrl = '', String database = ''}) {
       final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = server;

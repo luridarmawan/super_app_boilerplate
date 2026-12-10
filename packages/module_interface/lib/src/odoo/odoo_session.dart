@@ -22,6 +22,9 @@ class OdooSession {
     this.partnerId,
     this.companyId,
     this.context = const {},
+    this.isAdmin = false,
+    this.isSystem = false,
+    this.isInternalUser = true,
   });
 
   /// Nilai kredensial: isi cookie sesi, atau token Bearer.
@@ -45,6 +48,15 @@ class OdooSession {
   /// `user_context` (bahasa, zona waktu, ...) yang ikut dikirim di setiap pemanggilan model.
   final Map<String, dynamic> context;
 
+  /// Punya hak administrasi (grup Access Rights).
+  final bool isAdmin;
+
+  /// Punya hak pengaturan sistem (grup Settings).
+  final bool isSystem;
+
+  /// User internal (karyawan); false untuk user portal.
+  final bool isInternalUser;
+
   OdooSession copyWith({String? token, String? name, Map<String, dynamic>? context}) {
     return OdooSession(
       token: token ?? this.token,
@@ -58,6 +70,9 @@ class OdooSession {
       partnerId: partnerId,
       companyId: companyId,
       context: context ?? this.context,
+      isAdmin: isAdmin,
+      isSystem: isSystem,
+      isInternalUser: isInternalUser,
     );
   }
 
@@ -73,6 +88,9 @@ class OdooSession {
     'partnerId': partnerId,
     'companyId': companyId,
     'context': context,
+    'isAdmin': isAdmin,
+    'isSystem': isSystem,
+    'isInternalUser': isInternalUser,
   };
 
   static OdooSession? fromJson(Map<String, dynamic> json) {
@@ -96,6 +114,9 @@ class OdooSession {
       partnerId: json['partnerId'] is int ? json['partnerId'] as int : null,
       companyId: json['companyId'] is int ? json['companyId'] as int : null,
       context: context is Map ? Map<String, dynamic>.from(context) : const {},
+      isAdmin: json['isAdmin'] == true,
+      isSystem: json['isSystem'] == true,
+      isInternalUser: json['isInternalUser'] != false,
     );
   }
 }

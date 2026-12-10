@@ -134,6 +134,11 @@ class OdooClient {
   OdooSession? _session;
   OdooApi? _api;
   int _requestId = 0;
+  // Jawaban hak akses milik sesi ini; dikosongkan saat user berganti atau logout.
+  List<String>? _modules;
+  List<OdooApp>? _apps;
+  final Map<String, bool> _access = {};
+  final Map<String, bool> _groups = {};
   // Cookie sesi dari respons terakhir; dipakai saat login, sebelum ada [_session].
   String? _lastCookie;
   final StreamController<OdooSession?> _changes = StreamController<OdooSession?>.broadcast();
@@ -464,6 +469,107 @@ class OdooClient {
     return result == true;
   }
 
+  // ---------------------------------------------------------------------------
+  // Modul terpasang dan hak akses user
+  // ---------------------------------------------------------------------------
+
+  /// Nama teknis modul Odoo yang terpasang di server, mis. `sale`, `crm`, `contacts`.
+  Future<List<String>> installedModules() async {
+    await _ready;
+    final cached = _modules;
+    if (cached != null) return cached;
+    final current = _requireSession();
+    final result = await _rpc(_apiFor(current).installedModulesPath, const {});
+    final names = <String>[
+      if (result is List)
+        for (final name in result) name.toString(),
+    ];
+    if (identical(_session, current) || _session?.uid == current.uid) _modules = names;
+    return names;
+  }
+
+  /// Apakah modul [name] (nama teknis, mis. `sale`) terpasang di server.
+  Future<bool> hasModule(String name) async => (await installedModules()).contains(name);
+
+  /// Aplikasi yang tampil untuk user ini di web Odoo (menu utama), sudah disaring menurut hak
+  /// aksesnya. Dipakai untuk memutuskan menu atau modul mana yang ditampilkan di aplikasi.
+  Future<List<OdooApp>> userApps() async {
+    await _ready;
+    final cached = _apps;
+    if (cached != null) return cached;
+    final current = _requireSession();
+    final call = _apiFor(current).menuLoad;
+    final result = await callKw('ir.ui.menu', call.method, args: call.args);
+    final apps = <OdooApp>[];
+    if (result is Map) {
+      final root = result['root'];
+      final children = root is Map ? root['children'] : null;
+      for (final id in children is List ? children : const []) {
+        final menu = result['$id'];
+        if (menu is! Map) continue;
+        apps.add(
+          OdooApp(
+            id: menu['id'] is int ? menu['id'] as int : int.tryParse('$id') ?? 0,
+            name: menu['name']?.toString() ?? '',
+            xmlId: menu['xmlid'] is String ? menu['xmlid'] as String : '',
+          ),
+        );
+      }
+    }
+    if (_session?.uid == current.uid) _apps = apps;
+    return apps;
+  }
+
+  /// Apakah user boleh melakukan [operation] (`read`, `create`, `write`, `unlink`) pada [model].
+  ///
+  /// Tanpa [ids] yang diperiksa hak di tingkat model; dengan [ids], aturan per record ikut
+  /// dihitung. Mengembalikan false juga bila model tidak ada di server. Gangguan jaringan
+  /// dilempar sebagai [DioException].
+  Future<bool> can(String model, String operation, {List<int> ids = const []}) async {
+    await _ready;
+    final current = _requireSession();
+    final key = '$model:$operation';
+    if (ids.isEmpty && _access.containsKey(key)) return _access[key]!;
+    final call = _apiFor(current).accessCheck(ids, operation);
+    bool allowed;
+    try {
+      allowed = await callKw(model, call.method, args: call.args) == true;
+    } on OdooException catch (e) {
+      if (e.isSessionExpired) rethrow;
+      allowed = false;
+    }
+    if (ids.isEmpty && _session?.uid == current.uid) _access[key] = allowed;
+    return allowed;
+  }
+
+  /// Apakah user anggota grup [groupXmlId], mis. `sales_team.group_sale_manager`.
+  /// Grup yang tidak ada di server dijawab false.
+  Future<bool> hasGroup(String groupXmlId) async {
+    await _ready;
+    final current = _requireSession();
+    final cached = _groups[groupXmlId];
+    if (cached != null) return cached;
+    final call = _apiFor(current).groupCheck(current.uid, groupXmlId);
+    bool member;
+    try {
+      member = await callKw('res.users', call.method, args: call.args) == true;
+    } on OdooException catch (e) {
+      if (e.isSessionExpired) rethrow;
+      member = false;
+    }
+    if (_session?.uid == current.uid) _groups[groupXmlId] = member;
+    return member;
+  }
+
+  /// Lupakan jawaban [installedModules], [userApps], [can], dan [hasGroup] yang tersimpan,
+  /// mis. setelah admin mengubah hak akses user.
+  void clearAccessCache() {
+    _modules = null;
+    _apps = null;
+    _access.clear();
+    _groups.clear();
+  }
+
   /// Panggil rute JSON-RPC apa pun di server (mis. controller modul kustom ber-`type='jsonrpc'`).
   Future<dynamic> rpc(String path, [Map<String, dynamic> params = const {}]) async {
     await _ready;
@@ -602,6 +708,9 @@ class OdooClient {
       partnerId: partner is int ? partner : null,
       companyId: company is int ? company : null,
       context: context is Map ? Map<String, dynamic>.from(context) : const {},
+      isAdmin: info['is_admin'] == true,
+      isSystem: info['is_system'] == true,
+      isInternalUser: info['is_internal_user'] != false,
     );
   }
 
@@ -708,6 +817,7 @@ class OdooClient {
   }
 
   Future<void> _setSession(OdooSession? session) async {
+    if (session?.uid != _session?.uid || session?.baseUrl != _session?.baseUrl) clearAccessCache();
     _session = session;
     if (session != null) _api = OdooVersions.forMajor(session.major);
     try {
@@ -782,4 +892,24 @@ class OdooServerInfo {
 
   /// Nama database di server; null bila server menyembunyikan daftarnya.
   final List<String>? databases;
+}
+
+/// Satu aplikasi di menu utama Odoo milik user, dari [OdooClient.userApps].
+class OdooApp {
+  const OdooApp({required this.id, required this.name, required this.xmlId});
+
+  /// Id `ir.ui.menu`.
+  final int id;
+
+  /// Nama tampilan, dalam bahasa user, mis. "Sales".
+  final String name;
+
+  /// Id eksternal menu, mis. `sale.sale_menu_root`. Bisa kosong.
+  final String xmlId;
+
+  /// Nama teknis modul pemilik menu, mis. `sale`. Kosong bila [xmlId] kosong.
+  String get module => xmlId.contains('.') ? xmlId.split('.').first : '';
+
+  @override
+  String toString() => 'OdooApp($name, $xmlId)';
 }

@@ -34,6 +34,8 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
   bool _loading = false;
   bool _hasMore = true;
   String? _error;
+  // Tombol tambah hanya tampil bila user boleh membuat kontak.
+  bool _canCreate = false;
   // Jawaban dari pencarian lama diabaikan.
   int _generation = 0;
 
@@ -42,6 +44,16 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     _reload();
+    _loadAccess();
+  }
+
+  Future<void> _loadAccess() async {
+    try {
+      final allowed = await _odoo.can('res.partner', 'create');
+      if (mounted) setState(() => _canCreate = allowed);
+    } catch (_) {
+      // Tanpa jawaban, tombol tetap tersembunyi.
+    }
   }
 
   @override
@@ -138,11 +150,13 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _open('/odoo-contacts/new'),
-        tooltip: 'New contact',
-        child: const Icon(Icons.person_add_alt_1),
-      ),
+      floatingActionButton: _canCreate
+          ? FloatingActionButton(
+              onPressed: () => _open('/odoo-contacts/new'),
+              tooltip: 'New contact',
+              child: const Icon(Icons.person_add_alt_1),
+            )
+          : null,
       body: RefreshIndicator(onRefresh: _reload, child: _buildBody(theme)),
     );
   }
