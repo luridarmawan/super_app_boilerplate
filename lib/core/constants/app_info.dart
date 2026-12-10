@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:module_interface/module_interface.dart' show OdooClient, OdooConfig;
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Application information and branding configuration.
@@ -247,10 +248,26 @@ class AppInfo {
   /// - 'customApi' / 'simpleJwtLogin' (baku): backend dengan format WordPress Simple JWT Login
   /// - 'carik': backend Carik (dashboard boilerplate), token Bearer dari /v1/auth/token
   /// - 'firebase': Firebase Auth + Google Sign-In (mock, butuh konfigurasi Firebase)
+  /// - 'odoo': server Odoo 19/20, sesi web; lihat ODOO_BASE_URL, ODOO_DB, ODOO_VERSION
   static String get authProvider => dotenv.env['AUTH_PROVIDER'] ?? 'customApi';
 
   /// Origin backend Carik, mis. "https://app.example.com" (tanpa /v1). Dipakai bila AUTH_PROVIDER=carik.
   static String get carikApiBaseUrl => dotenv.env['CARIK_API_BASE_URL'] ?? '';
+
+  /// Login boleh berupa username, bukan hanya email (Odoo: `admin`).
+  static bool get authLoginAcceptsUsername => authProvider == 'odoo';
+
+  /// Halaman reset kata sandi di web Odoo; null bila provider bukan Odoo atau URL belum diatur.
+  static String? get odooResetPasswordUrl {
+    if (authProvider != 'odoo') return null;
+    // Server aktif: pilihan user di layar login, atau ODOO_BASE_URL.
+    final base = OdooClient.instance.baseUrl;
+    return base.isEmpty ? null : '$base/web/reset_password';
+  }
+
+  /// User mengisi URL server dan database Odoo di layar login (ODOO_CUSTOM_SERVER_ENABLE).
+  static bool get odooCustomServerEnable =>
+      authProvider == 'odoo' && OdooConfig.customServerEnabled;
 
   /// Google Web Client ID - get from Google Cloud Console
   /// This is the Web Client ID (not Android Client ID)
