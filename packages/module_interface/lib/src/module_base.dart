@@ -34,6 +34,11 @@ abstract class BaseModule {
   List<NavigationItem> get menuItems => [];
   List<QuickActionItem> get quickActions => [];
   List<String> get dependencies => [];
+
+  /// Aplikasi Odoo yang ditangani modul ini: nama teknis modul Odoo → rute layar di aplikasi,
+  /// mis. `{'contacts': '/odoo-contacts'}`. Odoo Connect membuka rute itu saat ikon aplikasi
+  /// Odoo yang bersangkutan diketuk.
+  Map<String, String> get odooApps => const {};
   Future<void> initialize() async {}
   Future<void> dispose() async {}
   Future<void> onUserLogin() async {}

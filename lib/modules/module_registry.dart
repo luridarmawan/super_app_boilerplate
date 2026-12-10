@@ -279,6 +279,17 @@ class ModuleRegistry {
   // QUICK ACTIONS
   // ============================================
 
+  /// Rute layar untuk aplikasi Odoo [odooModule] (nama teknis, mis. `contacts`), dari modul
+  /// aktif yang mendaftarkannya lewat [BaseModule.odooApps]; null bila belum ada modulnya.
+  static String? odooAppRoute(String odooModule) {
+    if (odooModule.isEmpty) return null;
+    for (final module in activeModules) {
+      final route = module.odooApps[odooModule];
+      if (route != null && route.isNotEmpty) return route;
+    }
+    return null;
+  }
+
   /// Get all quick actions from active modules
   /// Sorted by order (lower order = appears first)
   static List<QuickActionItem> get allQuickActions {

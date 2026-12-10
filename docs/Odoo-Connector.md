@@ -277,11 +277,31 @@ Di dashboard muncul kartu **Odoo Connect**. Isinya:
 - **Apps you can access**: menu utama yang ditampilkan Odoo untuk user itu (`userApps()`), jadi
   sudah disaring menurut hak aksesnya. Tiap aplikasi tampil dengan ikon modulnya, nama, dan nama
   teknis modul. User lain di server yang sama bisa melihat daftar berbeda.
+- **Ketuk ikon aplikasi** untuk membuka modulnya di aplikasi ini, bila ada. Aplikasi yang punya
+  modul diberi garis tepi berwarna; yang belum punya hanya menampilkan pemberitahuan.
 - **Tarik untuk muat ulang** menanyakan ulang ke server, mis. setelah admin mengubah hak akses.
 - **Pencarian** muncul bila aplikasinya lebih dari delapan.
 
 Ikon diambil dari `/<modul>/static/description/icon.png` di server; modul tanpa ikon itu memakai
 ikon bawaan.
+
+### Menghubungkan modul ke aplikasi Odoo
+
+Modul mendaftarkan aplikasi Odoo yang ditanganinya lewat `odooApps`: nama teknis modul Odoo →
+rute layar di aplikasi. Contoh dari modul Contacts:
+
+```dart
+class OdooContactsModule extends BaseModule {
+  @override
+  Map<String, String> get odooApps => const {'contacts': '/odoo-contacts'};
+  ...
+}
+```
+
+Nama teknisnya adalah teks kecil di bawah nama aplikasi pada layar Odoo Connect (`contacts`,
+`sale`, `crm`, ...). Hanya modul yang aktif (`ENABLE_MODULE_...=true`) yang dibuka; modul yang
+dimatikan diperlakukan seperti belum ada. Ini berlaku juga untuk modul eksternal, karena
+`odooApps` bagian dari `BaseModule` di `package:module_interface`.
 
 ---
 

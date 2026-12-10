@@ -51,6 +51,10 @@ class OdooContactsModule extends BaseModule {
     ),
   ];
 
+  // Ikon "Contacts" di Odoo Connect membuka modul ini.
+  @override
+  Map<String, String> get odooApps => const {'contacts': '/odoo-contacts'};
+
   @override
   Widget? get dashboardWidget => const WorkspaceIcon(
     pushUrl: '/odoo-contacts',

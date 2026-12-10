@@ -1,7 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
+
+import '../../module_registry.dart';
 
 /// `MODULE_ODOO_CONNECT_LABEL_VISIBLE`: tampilkan label server, database, versi, dan level di
 /// kartu user. Baku true; hanya nilai `false` yang menyembunyikannya.
@@ -79,7 +82,9 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
     if (query.isEmpty) return _apps;
     return [
       for (final app in _apps)
-        if (app.name.toLowerCase().contains(query) || app.module.toLowerCase().contains(query)) app,
+        if (app.name.toLowerCase().contains(query) ||
+            app.module.toLowerCase().contains(query))
+          app,
     ];
   }
 
@@ -96,7 +101,9 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              sliver: SliverToBoxAdapter(child: _ServerCard(session: _odoo.session)),
+              sliver: SliverToBoxAdapter(
+                child: _ServerCard(session: _odoo.session),
+              ),
             ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -106,7 +113,9 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
                     Expanded(
                       child: Text(
                         'Apps you can access',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     if (!_loading && _error == null)
@@ -144,7 +153,10 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
                 child: _Message(
                   icon: Icons.cloud_off,
                   text: _error!,
-                  action: FilledButton(onPressed: _load, child: const Text('Retry')),
+                  action: FilledButton(
+                    onPressed: _load,
+                    child: const Text('Retry'),
+                  ),
                 ),
               )
             else if (apps.isEmpty)
@@ -167,10 +179,18 @@ class _OdooConnectScreenState extends State<OdooConnectScreen> {
                     crossAxisSpacing: 12,
                     // Tinggi tetap, bukan rasio: ikon 48 + jarak dan padding 32, lalu tiga baris
                     // teks (nama dua baris + nama modul) yang ikut ukuran huruf perangkat.
-                    mainAxisExtent: 80 + MediaQuery.textScalerOf(context).scale(64),
+                    mainAxisExtent:
+                        80 + MediaQuery.textScalerOf(context).scale(64),
                   ),
                   itemCount: apps.length,
-                  itemBuilder: (context, index) => _AppTile(app: apps[index]),
+                  itemBuilder: (context, index) {
+                    final app = apps[index];
+                    return _AppTile(
+                      app: app,
+                      // Rute modul aplikasi ini yang menangani aplikasi Odoo tersebut, bila ada.
+                      route: ModuleRegistry.odooAppRoute(app.module),
+                    );
+                  },
                 ),
               ),
           ],
@@ -260,7 +280,10 @@ class _ServerCard extends StatelessWidget {
                   children: [
                     _InfoChip(icon: Icons.dns_outlined, label: host),
                     _InfoChip(icon: Icons.storage_outlined, label: s.db),
-                    _InfoChip(icon: Icons.verified_outlined, label: 'Odoo ${s.major}'),
+                    _InfoChip(
+                      icon: Icons.verified_outlined,
+                      label: 'Odoo ${s.major}',
+                    ),
                     _InfoChip(icon: Icons.badge_outlined, label: role),
                   ],
                 ),
@@ -290,52 +313,90 @@ class _InfoChip extends StatelessWidget {
   }
 }
 
-/// Satu aplikasi Odoo: ikon modulnya, nama, dan nama teknis modul.
+/// Satu aplikasi Odoo: ikon modulnya, nama, dan nama teknis modul. Diketuk untuk membuka
+/// modulnya di aplikasi ini ([route]); yang belum punya modul hanya memberi tahu.
 class _AppTile extends StatelessWidget {
-  const _AppTile({required this.app});
+  const _AppTile({required this.app, this.route});
 
   final OdooApp app;
+  final String? route;
+
+  void _open(BuildContext context) {
+    final target = route;
+    if (target != null) {
+      context.push(target);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${app.name} is not available in this app yet.'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final placeholder = Icon(Icons.widgets_outlined, size: 32, color: theme.colorScheme.primary);
+    final placeholder = Icon(
+      Icons.widgets_outlined,
+      size: 32,
+      color: theme.colorScheme.primary,
+    );
     final iconPath = app.iconPath;
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: iconPath == null
-                    ? placeholder
-                    : OdooImage(url: iconPath, fit: BoxFit.contain, fallback: placeholder),
-              ),
+      clipBehavior: Clip.antiAlias,
+      // Aplikasi yang bisa dibuka diberi garis tepi agar terlihat berbeda.
+      shape: route == null
+          ? null
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
             ),
-            const SizedBox(height: 8),
-            Text(
-              app.name,
-              style: theme.textTheme.labelLarge,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (app.module.isNotEmpty)
-              Text(
-                app.module,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+      child: InkWell(
+        onTap: () => _open(context),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: iconPath == null
+                      ? placeholder
+                      : OdooImage(
+                          url: iconPath,
+                          fit: BoxFit.contain,
+                          fallback: placeholder,
+                        ),
                 ),
-                maxLines: 1,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                app.name,
+                style: theme.textTheme.labelLarge,
+                textAlign: TextAlign.center,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-          ],
+              if (app.module.isNotEmpty)
+                Text(
+                  app.module,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
         ),
       ),
     );
