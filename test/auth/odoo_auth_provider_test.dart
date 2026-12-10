@@ -319,6 +319,28 @@ void main() {
     ]);
   });
 
+  test('the avatar is an Odoo image downloaded with the session', () async {
+    server.on('/web/session/authenticate', result: _sessionInfo(), cookie: 'sid-1');
+    server.on(_usersRead, result: [
+      {'id': 7, 'name': 'Budi', 'login': 'budi', 'email': false, 'write_date': '2026-12-01 08:00:00'},
+    ]);
+    await auth.signInWithEmailAndPassword(email: 'budi', password: 'pw');
+
+    final photo = auth.currentUser!.photoUrl!;
+    expect(photo, startsWith('$_base/web/image/res.users/7/avatar_128?unique='));
+    // Email kosong (false) jatuh ke login.
+    expect(auth.currentUser!.email, 'budi');
+
+    server.on('/web/image/res.users/7/avatar_128', result: 'png', cookie: 'sid-2');
+    final bytes = await client.fetchBytes(photo);
+    expect(bytes, isNotEmpty);
+    expect(server.last('/web/image/res.users/7/avatar_128').headers['Cookie'], 'session_id=sid-1');
+    // Id sesi yang diputar saat mengunduh gambar ikut tersimpan.
+    expect(client.session!.token, 'sid-2');
+
+    await expectLater(client.fetchBytes('https://evil.example/x.png'), throwsA(isA<OdooException>()));
+  });
+
   test('quoted-empty .env values count as empty', () {
     dotenv.testLoad(fileInput: 'ODOO_DB=""\nODOO_BASE_URL="$_base/"\nODOO_VERSION=""\n');
     expect(OdooConfig.database, '');

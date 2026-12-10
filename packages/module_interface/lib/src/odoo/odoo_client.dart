@@ -126,15 +126,15 @@ class OdooClient {
   /// Adapter versi yang sedang dipakai; null sebelum versi server diketahui.
   OdooApi? get api => _api;
 
-  /// Header kredensial untuk mengunduh berkas Odoo di luar klien ini, mis. gambar dari
-  /// [imageUrl]: `Image.network(url, headers: odoo.authHeaders)`.
+  /// Header kredensial sesi, untuk request ke server Odoo di luar klien ini. Untuk gambar,
+  /// pakai [fetchBytes] atau widget `OdooImage`.
   Map<String, String> get authHeaders {
     final session = _session;
     if (session == null) return const {};
     return _credentialHeaders(session.scheme, session.token, _api ?? OdooVersions.forMajor(session.major));
   }
 
-  /// URL gambar sebuah record; unduh bersama [authHeaders].
+  /// URL gambar sebuah record; tampilkan dengan `OdooImage` atau unduh lewat [fetchBytes].
   String imageUrl(String model, int id, {String field = 'image_128'}) {
     final api = _api ?? OdooVersions.forMajor(_session?.major ?? OdooVersions.supported.last);
     return '$_baseUrl${api.imagePath(model, id, field)}';
@@ -371,6 +371,38 @@ class OdooClient {
   Future<dynamic> rpc(String path, [Map<String, dynamic> params = const {}]) async {
     await _ready;
     return _rpc(path, params);
+  }
+
+  /// Unduh berkas dari server (mis. gambar dari [imageUrl]) dengan kredensial sesi.
+  /// [urlOrPath] boleh URL lengkap server ini atau path (`/web/image/...`).
+  ///
+  /// Pakai ini (atau widget `OdooImage`) alih-alih `Image.network`: pergantian id sesi yang
+  /// dikirim server lewat `Set-Cookie` hanya tertangkap bila request lewat klien ini.
+  Future<Uint8List> fetchBytes(String urlOrPath) async {
+    await _ready;
+    final current = _requireSession();
+    final api = _apiFor(current);
+    final url = urlOrPath.startsWith('http') ? urlOrPath : '$_baseUrl$urlOrPath';
+    if (!url.startsWith('$_baseUrl/')) {
+      throw OdooException('URL bukan milik server Odoo ini', code: OdooException.badResponse);
+    }
+    final response = await _dio.get<List<int>>(
+      url,
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: _credentialHeaders(current.scheme, current.token, api),
+        extra: {'withCredentials': true},
+      ),
+    );
+    await _captureCookie(response, api, sentWith: current);
+    final data = response.data;
+    if (response.statusCode != 200 || data == null || data.isEmpty) {
+      throw OdooException(
+        'Berkas tidak dapat diunduh (${response.statusCode})',
+        code: OdooException.badResponse,
+      );
+    }
+    return data is Uint8List ? data : Uint8List.fromList(data);
   }
 
   // ---------------------------------------------------------------------------

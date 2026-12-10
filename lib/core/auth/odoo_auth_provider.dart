@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart'
-    show OdooClient, OdooException, OdooSession;
+    show OdooClient, OdooException, OdooImage, OdooSession;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../routes/app_router.dart';
@@ -106,6 +106,7 @@ class OdooAuthProvider implements BaseAuthService {
   @override
   Future<void> signOut() async {
     await _client.logout();
+    OdooImage.clearCache();
     await _clearSavedUser();
     _currentUser = null;
     _authStateController.add(null);
@@ -218,9 +219,14 @@ class OdooAuthProvider implements BaseAuthService {
   Future<AuthUser> _userFrom(OdooSession session) async {
     String? name = session.name;
     String? email = session.login;
+    String? stamp;
     try {
       // session_info hanya membawa login; email ada di res.users.
-      final rows = await _client.read('res.users', [session.uid], fields: ['name', 'login', 'email']);
+      final rows = await _client.read(
+        'res.users',
+        [session.uid],
+        fields: ['name', 'login', 'email', 'write_date'],
+      );
       if (rows.isNotEmpty) {
         final row = rows.first;
         // Odoo mengirim `false` untuk kolom kosong.
@@ -230,6 +236,7 @@ class OdooAuthProvider implements BaseAuthService {
         } else if (row['login'] is String) {
           email = row['login'] as String;
         }
+        if (row['write_date'] is String) stamp = row['write_date'] as String;
       }
     } on OdooException catch (e) {
       debugPrint('[ODOO-AUTH] read profile failed, using session info: $e');
@@ -242,8 +249,11 @@ class OdooAuthProvider implements BaseAuthService {
       uid: session.uid.toString(),
       email: email,
       displayName: name,
-      // Foto Odoo (/web/image) butuh cookie sesi, jadi tidak bisa dipakai sebagai URL biasa.
-      photoUrl: null,
+      // Butuh cookie sesi: ditampilkan lewat UserAvatarImage/OdooImage, bukan URL biasa.
+      // `unique` berubah saat profil diubah, sehingga foto baru tidak tertahan cache.
+      photoUrl:
+          '${_client.imageUrl('res.users', session.uid, field: 'avatar_128')}'
+          '${stamp == null ? '' : '?unique=${Uri.encodeQueryComponent(stamp)}'}',
       isEmailVerified: true,
       jwt: token,
     );
@@ -283,7 +293,11 @@ class OdooAuthProvider implements BaseAuthService {
         await _clearSavedUser();
         return;
       }
-      _currentUser = saved.jwt == session.token ? saved : saved.copyWith(jwt: session.token);
+      _currentUser = saved.copyWith(
+        jwt: session.token,
+        // User yang tersimpan sebelum foto profil didukung belum punya URL foto.
+        photoUrl: saved.photoUrl ?? _client.imageUrl('res.users', session.uid, field: 'avatar_128'),
+      );
       _authStateController.add(_currentUser);
     } catch (e) {
       debugPrint('[ODOO-AUTH] load saved user failed: $e');
