@@ -11,8 +11,8 @@ import 'odoo_client.dart';
 /// OdooImage.record('res.partner', partner['id'], fallback: const Icon(Icons.person))
 /// ```
 ///
-/// [fallback] tampil selama memuat, saat gagal, dan saat Odoo mengirim gambar yang tidak bisa
-/// digambar Flutter (record tanpa foto dijawab Odoo dengan SVG inisial).
+/// [fallback] tampil selama memuat, saat gagal, dan untuk record tanpa foto (Odoo menjawabnya
+/// dengan SVG inisial, yang tidak didukung dekoder gambar Flutter).
 class OdooImage extends StatefulWidget {
   const OdooImage({
     super.key,
@@ -88,19 +88,40 @@ class _OdooImageState extends State<OdooImage> {
     final url = widget.url;
     final cached = OdooImage._cache[url];
     if (cached != null) {
-      _bytes = cached;
+      _bytes = cached.isEmpty ? null : cached;
       return;
     }
     try {
-      final bytes = await (widget.client ?? OdooClient.instance).fetchBytes(url);
+      var bytes = await (widget.client ?? OdooClient.instance).fetchBytes(url);
+      // Record tanpa foto dijawab Odoo dengan SVG inisial. Dekoder gambar Flutter tidak
+      // mendukungnya dan mencatat error di log, jadi tidak pernah diserahkan ke dekoder.
+      // Penanda kosong disimpan agar berkas yang sama tidak diunduh berulang.
+      if (!_isRaster(bytes)) bytes = Uint8List(0);
       if (OdooImage._cache.length >= OdooImage._cacheLimit) {
         OdooImage._cache.remove(OdooImage._cache.keys.first);
       }
       OdooImage._cache[url] = bytes;
-      if (mounted && widget.url == url) setState(() => _bytes = bytes);
+      if (bytes.isNotEmpty && mounted && widget.url == url) setState(() => _bytes = bytes);
     } catch (_) {
       // Fallback tetap tampil.
     }
+  }
+
+  /// PNG, JPEG, GIF, WebP, atau BMP, dikenali dari byte pembukanya.
+  static bool _isRaster(Uint8List b) {
+    bool starts(List<int> magic, [int at = 0]) {
+      if (b.length < at + magic.length) return false;
+      for (var i = 0; i < magic.length; i++) {
+        if (b[at + i] != magic[i]) return false;
+      }
+      return true;
+    }
+
+    return starts(const [0x89, 0x50, 0x4E, 0x47]) || // PNG
+        starts(const [0xFF, 0xD8, 0xFF]) || // JPEG
+        starts(const [0x47, 0x49, 0x46, 0x38]) || // GIF
+        (starts(const [0x52, 0x49, 0x46, 0x46]) && starts(const [0x57, 0x45, 0x42, 0x50], 8)) || // WebP
+        starts(const [0x42, 0x4D]); // BMP
   }
 
   @override
