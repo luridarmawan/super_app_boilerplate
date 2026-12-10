@@ -30,6 +30,7 @@ class OdooConfig {
   }
 
   /// Origin server Odoo. `ODOO_BASE_URL`; bila kosong, origin dari `AUTH_LOGIN_URL`.
+  /// Nama domain tanpa skema otomatis memakai `https://`.
   static String get baseUrl {
     final own = (_env('ODOO_BASE_URL') ?? '').trim();
     return originOf(own.isNotEmpty ? own : (_env('AUTH_LOGIN_URL') ?? ''));
@@ -43,9 +44,13 @@ class OdooConfig {
   static String get version => (_env('ODOO_VERSION') ?? 'auto').trim();
 
   /// "https://erp.example.com/web/login" → "https://erp.example.com".
+  /// Tanpa skema ("erp.example.com", "erp.example.com:8069") dianggap `https://`.
   static String originOf(String url) {
-    final text = url.trim();
+    var text = url.trim();
     if (text.isEmpty) return '';
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(text)) {
+      text = 'https://${text.replaceFirst(RegExp(r'^/+'), '')}';
+    }
     final uri = Uri.tryParse(text);
     if (uri == null || uri.host.isEmpty) return text.replaceAll(RegExp(r'/+$'), '');
     return uri.origin;

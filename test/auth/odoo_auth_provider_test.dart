@@ -348,6 +348,14 @@ void main() {
     expect(OdooVersions.parseMajor(OdooConfig.version), isNull);
   });
 
+  test('a base URL without a scheme gets https', () {
+    expect(OdooConfig.originOf('erpindonesia.com'), 'https://erpindonesia.com');
+    expect(OdooConfig.originOf(' erp.example.id:8069/web/login '), 'https://erp.example.id:8069');
+    expect(OdooConfig.originOf('http://127.0.0.1:8069/'), 'http://127.0.0.1:8069');
+    expect(OdooConfig.originOf('https://erp.example.id/odoo'), 'https://erp.example.id');
+    expect(OdooConfig.originOf(''), '');
+  });
+
   test('a non-Odoo answer points at ODOO_BASE_URL', () async {
     final result = await auth.signInWithEmailAndPassword(email: 'budi', password: 'pw');
     expect(result.success, isFalse);

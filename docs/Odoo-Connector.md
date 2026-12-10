@@ -38,7 +38,7 @@ ENABLE_GOOGLE_LOGIN=false
 
 | Variabel | Baku | Keterangan |
 |---|---|---|
-| `ODOO_BASE_URL` | *(kosong)* | Origin server Odoo. Bila kosong, origin dari `AUTH_LOGIN_URL` yang dipakai |
+| `ODOO_BASE_URL` | *(kosong)* | Origin server Odoo. Nama domain tanpa `http://`/`https://` otomatis memakai `https://`. Bila kosong, origin dari `AUTH_LOGIN_URL` yang dipakai |
 | `ODOO_DB` | *(kosong)* | Nama database. Wajib di kebanyakan server, lihat di bawah |
 | `ODOO_VERSION` | `auto` | `19`, `20`, atau `auto` untuk mengikuti versi server |
 
