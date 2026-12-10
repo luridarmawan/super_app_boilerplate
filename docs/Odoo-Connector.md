@@ -18,13 +18,14 @@ Versi Odoo yang didukung: **19 dan 20**. Tidak perlu modul tambahan di server.
 3. [Cara kerja login](#cara-kerja-login)
 4. [Memakai data Odoo dari modul](#memakai-data-odoo-dari-modul)
 5. [Modul terpasang dan hak akses](#modul-terpasang-dan-hak-akses)
-6. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
-7. [Gambar dan foto profil](#gambar-dan-foto-profil)
-8. [Versi Odoo](#versi-odoo)
-9. [Batasan saat ini](#batasan-saat-ini)
-10. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
-11. [Pemecahan masalah](#pemecahan-masalah)
-12. [Berkas terkait](#berkas-terkait)
+6. [Modul Odoo Connect](#modul-odoo-connect)
+7. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
+8. [Gambar dan foto profil](#gambar-dan-foto-profil)
+9. [Versi Odoo](#versi-odoo)
+10. [Batasan saat ini](#batasan-saat-ini)
+11. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
+12. [Pemecahan masalah](#pemecahan-masalah)
+13. [Berkas terkait](#berkas-terkait)
 
 ---
 
@@ -257,6 +258,30 @@ karena nama method ini berubah antar versi Odoo. Sudah diperiksa ke server Odoo 
 
 ---
 
+## Modul Odoo Connect
+
+`lib/modules/odoo_connect/` menampilkan server yang sedang dipakai dan aplikasi Odoo apa saja yang
+bisa diakses user yang login.
+
+```env
+ENABLE_MODULE_ODOO_CONNECT=true
+```
+
+Di dashboard muncul kartu **Odoo Connect**. Isinya:
+
+- **Kartu server**: foto dan nama user, login, host server, database, versi Odoo, dan peran
+  (Administrator, Internal user, atau Portal user).
+- **Apps you can access**: menu utama yang ditampilkan Odoo untuk user itu (`userApps()`), jadi
+  sudah disaring menurut hak aksesnya. Tiap aplikasi tampil dengan ikon modulnya, nama, dan nama
+  teknis modul. User lain di server yang sama bisa melihat daftar berbeda.
+- **Tarik untuk muat ulang** menanyakan ulang ke server, mis. setelah admin mengubah hak akses.
+- **Pencarian** muncul bila aplikasinya lebih dari delapan.
+
+Ikon diambil dari `/<modul>/static/description/icon.png` di server; modul tanpa ikon itu memakai
+ikon bawaan.
+
+---
+
 ## Modul contoh: Odoo Contacts
 
 `lib/modules/odoo_contacts/` adalah contoh lengkap modul di atas Odoo: daftar kontak dengan
@@ -397,5 +422,6 @@ HTTPS (produksi).
 | `lib/features/auth/widgets/odoo_server_fields.dart` | Field URL dan database di layar login |
 | `lib/shared/widgets/user_avatar_image.dart` | Foto profil (Odoo atau URL biasa) |
 | `lib/shared/widgets/web_view_screen.dart` | Webview dalam aplikasi (reset kata sandi Odoo) |
+| `lib/modules/odoo_connect/` | Modul Odoo Connect: aplikasi yang bisa diakses user |
 | `lib/modules/odoo_contacts/` | Modul contoh |
 | `test/auth/odoo_auth_provider_test.dart` | Tes dengan server Odoo tiruan |

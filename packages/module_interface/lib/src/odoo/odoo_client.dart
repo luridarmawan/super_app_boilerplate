@@ -910,6 +910,10 @@ class OdooApp {
   /// Nama teknis modul pemilik menu, mis. `sale`. Kosong bila [xmlId] kosong.
   String get module => xmlId.contains('.') ? xmlId.split('.').first : '';
 
+  /// Path ikon modul di server (`/sale/static/description/icon.png`), untuk `OdooImage`.
+  /// Null bila modul pemilik menu tidak diketahui.
+  String? get iconPath => module.isEmpty ? null : '/$module/static/description/icon.png';
+
   @override
   String toString() => 'OdooApp($name, $xmlId)';
 }
