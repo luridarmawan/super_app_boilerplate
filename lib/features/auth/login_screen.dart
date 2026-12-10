@@ -5,6 +5,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/l10n/app_localizations.dart';
+import 'widgets/odoo_server_fields.dart';
 
 /// Login Screen
 class LoginScreen extends ConsumerStatefulWidget {
@@ -29,6 +30,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController(text: AppInfo.passwordDefault);
   bool _isLoading = false;
   bool _obscurePassword = true;
+  // Field server Odoo (ODOO_CUSTOM_SERVER_ENABLE); null bila tidak ditampilkan.
+  final _odooServerKey = GlobalKey<OdooServerFieldsState>();
 
   // @override
   // void initState() {
@@ -170,7 +173,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Please enter your password';
                       }
-                      if (value.length < 6) {
+                      // Sandi Odoo boleh pendek (mis. "admin"); server yang memutuskan.
+                      if (!AppInfo.authLoginAcceptsUsername && value.length < 6) {
                         return 'Password must be at least 6 characters';
                       }
                       return null;
@@ -178,13 +182,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onFieldSubmitted: (_) => _handleLogin(),
                   ),
 
+                  // Odoo server chosen by the user (conditional)
+                  if (AppInfo.odooCustomServerEnable) ...[
+                    const SizedBox(height: 16),
+                    OdooServerFields(key: _odooServerKey, enabled: !_isLoading),
+                  ],
+
                   const SizedBox(height: 8),
 
                   // Forgot Password
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: widget.onForgotPasswordTap,
+                      onPressed: _handleForgotPassword,
                       child: const Text('Forgot Password?'),
                     ),
                   ),
@@ -291,11 +301,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Theme.of(context).colorScheme.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  /// Lupa sandi Odoo membuka halaman web server, jadi URL yang sedang diisi dipasang dulu.
+  Future<void> _handleForgotPassword() async {
+    final serverError = await _odooServerKey.currentState?.apply(requireDatabase: false);
+    if (serverError != null) {
+      _showError(serverError);
+      return;
+    }
+    widget.onForgotPasswordTap?.call();
+  }
+
   Future<void> _handleLogin() async {
     debugPrint('[LOGIN_SCREEN] >>> _handleLogin() called');
 
     if (!_formKey.currentState!.validate()) {
       debugPrint('[LOGIN_SCREEN] Form validation failed');
+      return;
+    }
+
+    // Server Odoo pilihan user dipasang (dan diingat) sebelum login.
+    final serverError = await _odooServerKey.currentState?.apply();
+    if (serverError != null) {
+      _showError(serverError);
       return;
     }
 

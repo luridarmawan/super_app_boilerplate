@@ -14,15 +14,16 @@ Versi Odoo yang didukung: **19 dan 20**. Tidak perlu modul tambahan di server.
 ## Daftar Isi
 
 1. [Konfigurasi](#konfigurasi)
-2. [Cara kerja login](#cara-kerja-login)
-3. [Memakai data Odoo dari modul](#memakai-data-odoo-dari-modul)
-4. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
-5. [Gambar dan foto profil](#gambar-dan-foto-profil)
-6. [Versi Odoo](#versi-odoo)
-7. [Batasan saat ini](#batasan-saat-ini)
-8. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
-9. [Pemecahan masalah](#pemecahan-masalah)
-10. [Berkas terkait](#berkas-terkait)
+2. [Server pilihan user](#server-pilihan-user)
+3. [Cara kerja login](#cara-kerja-login)
+4. [Memakai data Odoo dari modul](#memakai-data-odoo-dari-modul)
+5. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
+6. [Gambar dan foto profil](#gambar-dan-foto-profil)
+7. [Versi Odoo](#versi-odoo)
+8. [Batasan saat ini](#batasan-saat-ini)
+9. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
+10. [Pemecahan masalah](#pemecahan-masalah)
+11. [Berkas terkait](#berkas-terkait)
 
 ---
 
@@ -41,6 +42,7 @@ ENABLE_GOOGLE_LOGIN=false
 | `ODOO_BASE_URL` | *(kosong)* | Origin server Odoo. Nama domain tanpa `http://`/`https://` otomatis memakai `https://`. Bila kosong, origin dari `AUTH_LOGIN_URL` yang dipakai |
 | `ODOO_DB` | *(kosong)* | Nama database. Wajib di kebanyakan server, lihat di bawah |
 | `ODOO_VERSION` | `auto` | `19`, `20`, atau `auto` untuk mengikuti versi server |
+| `ODOO_CUSTOM_SERVER_ENABLE` | `false` | User mengisi URL server dan database di layar login, lihat [Server pilihan user](#server-pilihan-user) |
 
 `AUTH_*_URL` lain tidak dipakai oleh provider ini.
 
@@ -56,6 +58,52 @@ Cara mengetahui nama database:
 - **Mode developer di web Odoo**: tampil di menu user kanan atas, dalam kurung setelah nama user.
 - **Odoo Online (`*.odoo.com`)**: biasanya sama dengan subdomainnya.
 - **Server sendiri**: `db_name` / `dbfilter` di `odoo.conf`.
+
+---
+
+## Server pilihan user
+
+Dengan `ODOO_CUSTOM_SERVER_ENABLE=true`, satu aplikasi bisa dipakai untuk server Odoo mana pun
+tanpa build ulang. Di layar login, di bawah field password, muncul dua field tambahan:
+
+| Field | Keterangan |
+|---|---|
+| **Odoo URL** | Alamat server. Tanpa `https://` pun diterima (`erp.example.com`) |
+| **Database** | Nama database di server itu |
+
+Perilakunya:
+
+- **Nilai awal** kedua field adalah `ODOO_BASE_URL` dan `ODOO_DB` (boleh kosong).
+- **Selalu diingat.** Isi kedua field disimpan di perangkat setiap kali dipakai login, dan terisi
+  kembali saat aplikasi dibuka lagi maupun setelah logout.
+- **Pemeriksaan server.** Setelah URL diisi, aplikasi menanyakan versi dan daftar database ke
+  server. Bila berhasil, versi tampil di bawah field ("Odoo 19.0"). Server dengan satu database
+  terisi otomatis; beberapa database bisa dipilih dari menu di field Database; bila server
+  menyembunyikan daftarnya, nama database diketik manual.
+- **Versi selalu mengikuti server.** `ODOO_VERSION` tidak dipakai di mode ini.
+- **Hanya `https://` di build release.** `http://` hanya diterima di build debug/profile untuk
+  pengujian lokal, karena sandi akan terkirim tanpa enkripsi.
+- **Satu server dalam satu waktu.** Berganti server berarti logout lebih dulu.
+- **Lupa sandi** membuka halaman reset milik server yang sedang diisi di field URL.
+
+Untuk modul: aplikasi generik tidak bisa mengasumsikan aplikasi Odoo apa yang terpasang di server
+user. Model dari modul `base` (`res.partner`, `res.users`, ...) selalu ada; untuk model lain,
+tangani `OdooException` saat model tidak tersedia, atau periksa dulu lewat `ir.model`:
+
+```dart
+final hasSales = await odoo.searchCount('ir.model', domain: [['model', '=', 'sale.order']]) > 0;
+```
+
+Dari kode, server aktif bisa dibaca dan diganti lewat `OdooClient`:
+
+```dart
+final odoo = OdooClient.instance;
+odoo.baseUrl;   // server yang sedang dipakai
+odoo.database;
+
+final info = await odoo.probeServer('erp.example.com');   // versi + daftar database
+await odoo.useServer(baseUrl: 'erp.example.com', database: 'erp');   // hanya saat belum login
+```
 
 ---
 
@@ -263,7 +311,8 @@ HTTPS (produksi).
 | `Server punya beberapa database; isi ODOO_DB di .env.` | `ODOO_DB` kosong dan server punya lebih dari satu database |
 | `Database not found.` | Nama di `ODOO_DB` salah |
 | `Login atau kata sandi salah` | Odoo menolak kredensial |
-| `Respons server tidak dikenali ... Periksa ODOO_BASE_URL.` | URL bukan server Odoo, atau ada path di belakang origin |
+| `Respons server tidak dikenali ...` | URL bukan server Odoo |
+| `Server Odoo harus memakai https://` | URL `http://` diketik di build release |
 | `Tidak dapat terhubung ke server Odoo` | Server tidak terjangkau dari perangkat, lihat [Pengujian ke server lokal](#pengujian-ke-server-lokal) |
 | `Akun ini memakai verifikasi dua langkah (2FA)` | Akun ber-2FA belum didukung |
 
@@ -279,6 +328,7 @@ HTTPS (produksi).
 | `packages/module_interface/lib/src/odoo/odoo_session.dart` | `OdooSession`, `OdooAuthScheme` |
 | `packages/module_interface/lib/src/odoo/odoo_exception.dart` | `OdooException` |
 | `packages/module_interface/lib/src/odoo/odoo_image.dart` | Widget `OdooImage` |
+| `lib/features/auth/widgets/odoo_server_fields.dart` | Field URL dan database di layar login |
 | `lib/shared/widgets/user_avatar_image.dart` | Foto profil (Odoo atau URL biasa) |
 | `lib/shared/widgets/web_view_screen.dart` | Webview dalam aplikasi (reset kata sandi Odoo) |
 | `lib/modules/odoo_contacts/` | Modul contoh |

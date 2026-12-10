@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:module_interface/module_interface.dart' show OdooConfig;
+import 'package:module_interface/module_interface.dart' show OdooClient, OdooConfig;
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Application information and branding configuration.
@@ -260,9 +260,14 @@ class AppInfo {
   /// Halaman reset kata sandi di web Odoo; null bila provider bukan Odoo atau URL belum diatur.
   static String? get odooResetPasswordUrl {
     if (authProvider != 'odoo') return null;
-    final base = OdooConfig.baseUrl;
+    // Server aktif: pilihan user di layar login, atau ODOO_BASE_URL.
+    final base = OdooClient.instance.baseUrl;
     return base.isEmpty ? null : '$base/web/reset_password';
   }
+
+  /// User mengisi URL server dan database Odoo di layar login (ODOO_CUSTOM_SERVER_ENABLE).
+  static bool get odooCustomServerEnable =>
+      authProvider == 'odoo' && OdooConfig.customServerEnabled;
 
   /// Google Web Client ID - get from Google Cloud Console
   /// This is the Web Client ID (not Android Client ID)

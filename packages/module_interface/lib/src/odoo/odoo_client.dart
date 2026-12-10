@@ -43,6 +43,21 @@ class OdooConfig {
   /// `ODOO_VERSION`: "19", "20", atau "auto" (baku) untuk mengikuti versi server.
   static String get version => (_env('ODOO_VERSION') ?? 'auto').trim();
 
+  /// `ODOO_CUSTOM_SERVER_ENABLE=true`: user mengisi URL server dan database di layar login,
+  /// sehingga satu aplikasi bisa dipakai untuk server Odoo mana pun. `ODOO_BASE_URL` dan
+  /// `ODOO_DB` menjadi nilai awal, dan versi selalu mengikuti server.
+  static bool get customServerEnabled =>
+      (_env('ODOO_CUSTOM_SERVER_ENABLE') ?? '').toLowerCase() == 'true';
+
+  /// Server yang diketik user harus `https://`; `http://` hanya diterima di build non-release
+  /// (pengujian lokal), karena sandi akan terkirim tanpa enkripsi.
+  static bool isAllowedServer(String origin, {bool? release}) {
+    final uri = Uri.tryParse(origin);
+    if (uri == null || uri.host.isEmpty) return false;
+    if (uri.scheme == 'https') return true;
+    return uri.scheme == 'http' && !(release ?? kReleaseMode);
+  }
+
   /// "https://erp.example.com/web/login" → "https://erp.example.com".
   /// Tanpa skema ("erp.example.com", "erp.example.com:8069") dianggap `https://`.
   static String originOf(String url) {
@@ -52,7 +67,11 @@ class OdooConfig {
       text = 'https://${text.replaceFirst(RegExp(r'^/+'), '')}';
     }
     final uri = Uri.tryParse(text);
-    if (uri == null || uri.host.isEmpty) return text.replaceAll(RegExp(r'/+$'), '');
+    // `Uri.origin` hanya berlaku untuk http/https; skema lain dikembalikan apa adanya dan
+    // ditolak [isAllowedServer].
+    if (uri == null || uri.host.isEmpty || !(uri.isScheme('http') || uri.isScheme('https'))) {
+      return text.replaceAll(RegExp(r'/+$'), '');
+    }
     return uri.origin;
   }
 }
@@ -75,10 +94,11 @@ class OdooConfig {
 /// server dilempar sebagai [OdooException]. Saat sesi berakhir, klien menghapus sesinya dan
 /// memicu auto-logout aplikasi lewat [TokenRefreshService.expireSession].
 class OdooClient {
-  OdooClient({Dio? dio, String? baseUrl, String? database, String? version})
-    : _baseUrl = OdooConfig.originOf(baseUrl ?? OdooConfig.baseUrl),
+  OdooClient({Dio? dio, String? baseUrl, String? database, String? version, bool? customServer})
+    : _customServer = customServer ?? OdooConfig.customServerEnabled,
+      _baseUrl = OdooConfig.originOf(baseUrl ?? OdooConfig.baseUrl),
       _database = database ?? OdooConfig.database,
-      _configuredMajor = OdooVersions.parseMajor(version ?? OdooConfig.version),
+      _pinnedMajor = OdooVersions.parseMajor(version ?? OdooConfig.version),
       _dio =
           dio ??
           Dio(
@@ -101,12 +121,14 @@ class OdooClient {
   static set instance(OdooClient client) => _instance = client;
 
   static const String _storageKey = 'odoo_session';
+  static const String _serverKey = 'odoo_server';
   static const String _versionInfoPath = '/web/webclient/version_info';
 
   final Dio _dio;
-  final String _baseUrl;
-  final String _database;
-  final int? _configuredMajor;
+  final bool _customServer;
+  String _baseUrl;
+  String _database;
+  final int? _pinnedMajor;
   late final Future<void> _ready;
 
   OdooSession? _session;
@@ -119,7 +141,17 @@ class OdooClient {
   /// Selesai setelah sesi tersimpan dimuat. Pemanggilan API menunggunya sendiri.
   Future<void> get ready => _ready;
 
+  /// Origin server yang sedang dipakai.
   String get baseUrl => _baseUrl;
+
+  /// Nama database yang sedang dipakai (bisa kosong sebelum login).
+  String get database => _session?.db ?? _database;
+
+  /// True bila server dipilih user di layar login (`ODOO_CUSTOM_SERVER_ENABLE`).
+  bool get customServer => _customServer;
+
+  // Server pilihan user bisa versi berapa pun, jadi `ODOO_VERSION` tidak dipakai.
+  int? get _configuredMajor => _customServer ? null : _pinnedMajor;
 
   /// Sesi aktif, atau null bila belum login.
   OdooSession? get session => _session;
@@ -148,6 +180,66 @@ class OdooClient {
   // ---------------------------------------------------------------------------
   // Sesi
   // ---------------------------------------------------------------------------
+
+  /// Pakai server lain untuk login berikutnya, dan ingat pilihan itu di perangkat.
+  /// Hanya saat belum login: berganti server berarti logout lebih dulu.
+  Future<void> useServer({required String baseUrl, String database = ''}) async {
+    await _ready;
+    if (_session != null) {
+      throw OdooException('Logout dulu sebelum berganti server Odoo');
+    }
+    final origin = OdooConfig.originOf(baseUrl);
+    if (!OdooConfig.isAllowedServer(origin)) {
+      throw OdooException(
+        origin.startsWith('http://')
+            ? 'Server Odoo harus memakai https://'
+            : 'URL server Odoo tidak valid',
+        code: OdooException.notConfigured,
+      );
+    }
+    if (origin != _baseUrl) _api = null;
+    _baseUrl = origin;
+    _database = database.trim();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_serverKey, jsonEncode({'baseUrl': _baseUrl, 'database': _database}));
+    } catch (e) {
+      debugPrint('[ODOO] persist server failed: $e');
+    }
+  }
+
+  /// Tanyakan versi dan daftar database ke [baseUrl] tanpa memakainya, untuk memeriksa URL
+  /// yang diketik user sebelum login. Melempar [OdooException] bila bukan server Odoo.
+  Future<OdooServerInfo> probeServer(String baseUrl) async {
+    await _ready;
+    final origin = OdooConfig.originOf(baseUrl);
+    if (!OdooConfig.isAllowedServer(origin)) {
+      throw OdooException('URL server Odoo tidak valid', code: OdooException.notConfigured);
+    }
+    final info = await _rpc(_versionInfoPath, const {}, anonymous: true, baseUrl: origin);
+    final major = info is Map ? _majorOf(info) : null;
+    if (major == null) {
+      throw OdooException('Bukan server Odoo', code: OdooException.badResponse);
+    }
+    List<String>? databases;
+    try {
+      final list = await _rpc(
+        OdooVersions.forMajor(major).databaseListPath,
+        const {},
+        anonymous: true,
+        baseUrl: origin,
+      );
+      if (list is List) databases = [for (final name in list) name.toString()];
+    } on OdooException {
+      // Daftar database disembunyikan server (list_db = False).
+    }
+    return OdooServerInfo(
+      baseUrl: origin,
+      major: major,
+      version: info is Map ? (info['server_version']?.toString() ?? '$major') : '$major',
+      databases: databases,
+    );
+  }
 
   /// Login dengan [login] (email atau username Odoo) dan [password].
   ///
@@ -424,7 +516,10 @@ class OdooClient {
 
   void _requireBaseUrl() {
     if (_baseUrl.isEmpty) {
-      throw OdooException('ODOO_BASE_URL belum diatur di .env', code: OdooException.notConfigured);
+      throw OdooException(
+        _customServer ? 'URL server Odoo belum diisi' : 'ODOO_BASE_URL belum diatur di .env',
+        code: OdooException.notConfigured,
+      );
     }
   }
 
@@ -464,7 +559,9 @@ class OdooClient {
     }
     if (result is List && result.length == 1) return result.first.toString();
     throw OdooException(
-      result is List && result.length > 1
+      _customServer
+          ? 'Isi nama database server Odoo.'
+          : result is List && result.length > 1
           ? 'Server punya beberapa database; isi ODOO_DB di .env.'
           : 'Nama database tidak diketahui; isi ODOO_DB di .env.',
       code: OdooException.notConfigured,
@@ -520,13 +617,21 @@ class OdooClient {
 
   /// Kirim JSON-RPC dan kembalikan `result`; `error` dilempar sebagai [OdooException].
   /// [anonymous]: tanpa kredensial (login, info versi, daftar database).
-  Future<dynamic> _rpc(String path, Map<String, dynamic> params, {bool anonymous = false}) async {
+  /// [baseUrl]: server selain yang sedang dipakai (hanya untuk [probeServer]).
+  Future<dynamic> _rpc(
+    String path,
+    Map<String, dynamic> params, {
+    bool anonymous = false,
+    String? baseUrl,
+  }) async {
     final sent = anonymous ? null : _session;
-    final response = await _post(path, params, session: sent);
+    final response = await _post(path, params, session: sent, baseUrl: baseUrl);
     final body = response.data;
     if (body is! Map) {
       throw OdooException(
-        'Respons server tidak dikenali (${response.statusCode}). Periksa ODOO_BASE_URL.',
+        _customServer
+            ? 'Respons server tidak dikenali (${response.statusCode}). Periksa URL server Odoo.'
+            : 'Respons server tidak dikenali (${response.statusCode}). Periksa ODOO_BASE_URL.',
         code: OdooException.badResponse,
       );
     }
@@ -545,11 +650,12 @@ class OdooClient {
     Map<String, dynamic> params, {
     OdooSession? session,
     Duration? receiveTimeout,
+    String? baseUrl,
   }) async {
-    _requireBaseUrl();
+    if (baseUrl == null) _requireBaseUrl();
     final api = _api ?? OdooVersions.forMajor(session?.major ?? OdooVersions.supported.last);
     final response = await _dio.post<dynamic>(
-      '$_baseUrl$path',
+      '${baseUrl ?? _baseUrl}$path',
       data: {'jsonrpc': '2.0', 'method': 'call', 'params': params, 'id': ++_requestId},
       options: Options(
         contentType: Headers.jsonContentType,
@@ -620,15 +726,31 @@ class OdooClient {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_customServer) {
+        // Server pilihan user yang terakhir menggantikan nilai awal dari .env.
+        final server = prefs.getString(_serverKey);
+        if (server != null && server.isNotEmpty) {
+          final map = jsonDecode(server) as Map<String, dynamic>;
+          final url = OdooConfig.originOf(map['baseUrl']?.toString() ?? '');
+          if (url.isNotEmpty) {
+            _baseUrl = url;
+            _database = map['database']?.toString() ?? '';
+          }
+        }
+      }
       final raw = prefs.getString(_storageKey);
       if (raw == null || raw.isEmpty) return;
       final saved = OdooSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      // Sesi milik server lain (ODOO_BASE_URL diganti) tidak dipakai.
-      if (saved == null || (_baseUrl.isNotEmpty && saved.baseUrl != _baseUrl)) {
+      // Tanpa pilihan server, sesi milik server lain (ODOO_BASE_URL diganti) tidak dipakai.
+      if (saved == null ||
+          saved.baseUrl.isEmpty ||
+          (!_customServer && _baseUrl.isNotEmpty && saved.baseUrl != _baseUrl)) {
         await prefs.remove(_storageKey);
         return;
       }
       _session = saved;
+      // Sesi menentukan server yang dipakai.
+      _baseUrl = saved.baseUrl;
       _api = OdooVersions.forMajor(saved.major);
     } catch (e) {
       debugPrint('[ODOO] restore session failed: $e');
@@ -638,4 +760,26 @@ class OdooClient {
   void dispose() {
     _changes.close();
   }
+}
+
+/// Hasil [OdooClient.probeServer].
+class OdooServerInfo {
+  const OdooServerInfo({
+    required this.baseUrl,
+    required this.major,
+    required this.version,
+    this.databases,
+  });
+
+  /// Origin yang diperiksa.
+  final String baseUrl;
+
+  /// Versi mayor Odoo.
+  final int major;
+
+  /// Versi lengkap dari server, mis. "19.0".
+  final String version;
+
+  /// Nama database di server; null bila server menyembunyikan daftarnya.
+  final List<String>? databases;
 }

@@ -356,6 +356,125 @@ void main() {
     expect(OdooConfig.originOf(''), '');
   });
 
+  group('custom server', () {
+    OdooClient custom({String baseUrl = '', String database = ''}) {
+      final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = server;
+      // ODOO_VERSION=19 sengaja diisi: di mode ini versi selalu mengikuti server.
+      return OdooClient(
+        dio: dio,
+        baseUrl: baseUrl,
+        database: database,
+        version: '19',
+        customServer: true,
+      );
+    }
+
+    void serveOdoo20() {
+      server.on('/web/webclient/version_info', result: {
+        'server_version': '20.0',
+        'server_version_info': [20, 0, 0, 'final', 0, ''],
+      });
+      server.on('/web/session/authenticate', result: _sessionInfo(major: 20), cookie: 'sid-c');
+      server.on(_usersRead, result: []);
+    }
+
+    test('the user picks the server; it is remembered across restarts and sign-out', () async {
+      serveOdoo20();
+      client = custom(baseUrl: 'https://default.example.id', database: 'default_db');
+      auth = OdooAuthProvider(client: client);
+      await client.ready;
+
+      await client.useServer(baseUrl: 'other.example.id/web/login', database: ' other_db ');
+      expect(client.baseUrl, 'https://other.example.id');
+      final result = await auth.signInWithEmailAndPassword(email: 'budi', password: 'pw');
+      expect(result.success, isTrue, reason: result.errorMessage);
+
+      final login = server.last('/web/session/authenticate');
+      expect(login.uri.origin, 'https://other.example.id');
+      expect(server.params('/web/session/authenticate')['db'], 'other_db');
+      expect(client.api, isA<Odoo20Api>());
+      expect(auth.currentUser!.photoUrl, startsWith('https://other.example.id/web/image/'));
+
+      // Berganti server saat masih login ditolak.
+      await expectLater(
+        client.useServer(baseUrl: 'https://third.example.id'),
+        throwsA(isA<OdooException>()),
+      );
+
+      // Aplikasi dibuka ulang: sesi dan server pilihan user dipakai, bukan nilai .env.
+      auth.dispose();
+      client = custom(baseUrl: 'https://default.example.id', database: 'default_db');
+      auth = OdooAuthProvider(client: client);
+      await client.ready;
+      await Future<void>.delayed(Duration.zero);
+      expect(client.baseUrl, 'https://other.example.id');
+      expect(auth.currentUser!.uid, '7');
+
+      // Setelah logout, field login tetap terisi server terakhir.
+      server.on('/web/session/destroy', result: null);
+      await auth.signOut();
+      expect(client.baseUrl, 'https://other.example.id');
+      expect(client.database, 'other_db');
+
+      auth.dispose();
+      client = custom();
+      await client.ready;
+      expect(client.baseUrl, 'https://other.example.id');
+      expect(client.database, 'other_db');
+    });
+
+    test('probing reports the version and the databases', () async {
+      client = custom();
+      server.on('/web/webclient/version_info', result: {
+        'server_version': '19.0',
+        'server_version_info': [19, 0, 0, 'final', 0, ''],
+      });
+      server.on('/web/database/list', result: ['a', 'b']);
+      var info = await client.probeServer('erp.example.id');
+      expect(info.baseUrl, 'https://erp.example.id');
+      expect(info.version, '19.0');
+      expect(info.databases, ['a', 'b']);
+      // Memeriksa tidak mengubah server yang dipakai.
+      expect(client.baseUrl, '');
+
+      // Daftar database disembunyikan server.
+      server.on(
+        '/web/database/list',
+        error: _rpcError('odoo.exceptions.AccessDenied', 'Access Denied'),
+      );
+      info = await client.probeServer('https://erp.example.id');
+      expect(info.databases, isNull);
+
+      server.routes.clear();
+      await expectLater(client.probeServer('https://not-odoo.example'), throwsA(isA<OdooException>()));
+    });
+
+    test('plain http is refused in release builds only', () async {
+      expect(OdooConfig.isAllowedServer('https://erp.example.id', release: true), isTrue);
+      expect(OdooConfig.isAllowedServer('http://erp.example.id', release: true), isFalse);
+      expect(OdooConfig.isAllowedServer('http://10.0.2.2:8069', release: false), isTrue);
+      expect(OdooConfig.isAllowedServer('ftp://erp.example.id', release: false), isFalse);
+
+      client = custom();
+      await expectLater(client.useServer(baseUrl: 'ftp://x.example'), throwsA(isA<OdooException>()));
+      final result = await OdooAuthProvider(client: client).signInWithEmailAndPassword(
+        email: 'budi',
+        password: 'pw',
+      );
+      expect(result.errorMessage, 'URL server Odoo belum diisi');
+    });
+
+    test('without the flag, ODOO_VERSION and ODOO_BASE_URL still decide', () async {
+      // Server pilihan yang tersimpan diabaikan bila fitur dimatikan.
+      SharedPreferences.setMockInitialValues({
+        'odoo_server': jsonEncode({'baseUrl': 'https://other.example.id', 'database': 'x'}),
+      });
+      await start();
+      expect(client.baseUrl, _base);
+      expect(client.customServer, isFalse);
+    });
+  });
+
   test('a non-Odoo answer points at ODOO_BASE_URL', () async {
     final result = await auth.signInWithEmailAndPassword(email: 'budi', password: 'pw');
     expect(result.success, isFalse);
