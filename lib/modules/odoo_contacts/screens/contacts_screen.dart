@@ -157,7 +157,11 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
               child: const Icon(Icons.person_add_alt_1),
             )
           : null,
-      body: RefreshIndicator(onRefresh: _reload, child: _buildBody(theme)),
+      // Isi tidak boleh tertutup bilah navigasi sistem di bawah layar.
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(onRefresh: _reload, child: _buildBody(theme)),
+      ),
     );
   }
 
@@ -179,7 +183,9 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
           Text(_error ?? 'No contacts found', textAlign: TextAlign.center),
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Center(child: FilledButton(onPressed: _reload, child: const Text('Retry'))),
+            Center(
+              child: FilledButton(onPressed: _reload, child: const Text('Retry')),
+            ),
           ],
         ],
       );
