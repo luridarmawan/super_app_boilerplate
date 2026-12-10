@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
 
+import '../../../shared/widgets/system_nav_padding.dart';
+
 /// Odoo mengirim `false` untuk kolom teks yang kosong.
 String odooText(dynamic value) => value is String ? value : '';
 
@@ -179,7 +181,9 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
           Text(_error ?? 'No contacts found', textAlign: TextAlign.center),
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Center(child: FilledButton(onPressed: _reload, child: const Text('Retry'))),
+            Center(
+              child: FilledButton(onPressed: _reload, child: const Text('Retry')),
+            ),
           ],
         ],
       );
@@ -187,7 +191,7 @@ class _OdooContactsScreenState extends State<OdooContactsScreen> {
     return ListView.builder(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 88),
+      padding: EdgeInsets.only(bottom: 88 + systemNavBarHeight(context)),
       itemCount: _rows.length + 1,
       itemBuilder: (context, index) {
         if (index == _rows.length) return _buildFooter();

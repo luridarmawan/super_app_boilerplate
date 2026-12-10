@@ -19,13 +19,14 @@ Versi Odoo yang didukung: **19 dan 20**. Tidak perlu modul tambahan di server.
 4. [Memakai data Odoo dari modul](#memakai-data-odoo-dari-modul)
 5. [Modul terpasang dan hak akses](#modul-terpasang-dan-hak-akses)
 6. [Modul Odoo Connect](#modul-odoo-connect)
-7. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
-8. [Gambar dan foto profil](#gambar-dan-foto-profil)
-9. [Versi Odoo](#versi-odoo)
-10. [Batasan saat ini](#batasan-saat-ini)
-11. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
-12. [Pemecahan masalah](#pemecahan-masalah)
-13. [Berkas terkait](#berkas-terkait)
+7. [Viewer generik (POC)](#viewer-generik-poc)
+8. [Modul contoh: Odoo Contacts](#modul-contoh-odoo-contacts)
+9. [Gambar dan foto profil](#gambar-dan-foto-profil)
+10. [Versi Odoo](#versi-odoo)
+11. [Batasan saat ini](#batasan-saat-ini)
+12. [Pengujian ke server lokal](#pengujian-ke-server-lokal)
+13. [Pemecahan masalah](#pemecahan-masalah)
+14. [Berkas terkait](#berkas-terkait)
 
 ---
 
@@ -277,13 +278,14 @@ Di dashboard muncul kartu **Odoo Connect**. Isinya:
 - **Apps you can access**: menu utama yang ditampilkan Odoo untuk user itu (`userApps()`), jadi
   sudah disaring menurut hak aksesnya. Tiap aplikasi tampil dengan ikon modulnya, nama, dan nama
   teknis modul. User lain di server yang sama bisa melihat daftar berbeda.
-- **Ketuk ikon aplikasi** untuk membuka modulnya di aplikasi ini, bila ada. Aplikasi yang punya
-  modul diberi garis tepi berwarna; yang belum punya hanya menampilkan pemberitahuan.
+- **Ketuk ikon aplikasi** untuk membukanya. Aplikasi yang punya modul khusus (diberi garis tepi
+  berwarna) membuka modul itu; selebihnya membuka [viewer generik](#viewer-generik-poc) bila
+  `ENABLE_MODULE_ODOO_VIEWER=true`, atau menampilkan pemberitahuan bila tidak.
 - **Tarik untuk muat ulang** menanyakan ulang ke server, mis. setelah admin mengubah hak akses.
 - **Pencarian** muncul bila aplikasinya lebih dari delapan.
 
-Ikon diambil dari `/<modul>/static/description/icon.png` di server; modul tanpa ikon itu memakai
-ikon bawaan.
+Ikon aplikasi ikut dikirim bersama menu; bila tidak ada, diunduh dari lokasi ikon modul di
+server, dan terakhir memakai ikon bawaan.
 
 ### Menghubungkan modul ke aplikasi Odoo
 
@@ -299,9 +301,76 @@ class OdooContactsModule extends BaseModule {
 ```
 
 Nama teknisnya adalah teks kecil di bawah nama aplikasi pada layar Odoo Connect (`contacts`,
-`sale`, `crm`, ...). Hanya modul yang aktif (`ENABLE_MODULE_...=true`) yang dibuka; modul yang
+`sale`, `crm`, ...). Kunci `*` berarti "semua aplikasi yang tidak ditangani modul lain", dan
+`{menuId}` di rutenya diganti id menu aplikasi; begitulah viewer generik mendaftar. Hanya modul yang aktif (`ENABLE_MODULE_...=true`) yang dibuka; modul yang
 dimatikan diperlakukan seperti belum ada. Ini berlaku juga untuk modul eksternal, karena
 `odooApps` bagian dari `BaseModule` di `package:module_interface`.
+
+---
+
+## Viewer generik (POC)
+
+`lib/modules/odoo_viewer/` menampilkan aplikasi Odoo yang **belum punya modul sendiri**, tanpa
+menulis layar per aplikasi: tampilannya dibuat otomatis dari definisi yang dikirim server.
+Sifatnya **baca saja** dan ditujukan untuk modul yang umum; aplikasi yang butuh perilaku khusus
+tetap dibuatkan modul terpisah.
+
+```env
+ENABLE_MODULE_ODOO_VIEWER=true
+ENABLE_MODULE_ODOO_CONNECT=true    # pintu masuknya
+```
+
+Viewer tidak punya kartu dashboard. Ia dibuka dari Odoo Connect: mengetuk aplikasi yang tidak
+punya modul khusus membuka viewer; aplikasi yang punya modul khusus (mis. Contacts) tetap membuka
+modul itu.
+
+| Layar | Isi | Sumber di Odoo |
+|---|---|---|
+| Menu aplikasi | Submenu sebagai kelompok, menu yang membuka daftar bisa diketuk | `load_menus` |
+| Daftar record | Kolom dari tampilan daftar; pencarian; muat-lanjut; jumlah record | action + `get_views` (list, search) + `web_search_read` |
+| Detail record | Grup dan tab form sebagai kartu berurutan | `get_views` (form) + `web_read` |
+
+Yang diikuti dari definisi Odoo:
+
+- **Kolom daftar**: urutan dan label dari tampilan daftar; kolom tersembunyi dan kolom opsional
+  yang bawaannya mati dilewati. Kolom pertama menjadi judul baris, tiga berikutnya keterangan.
+- **Filter bawaan**: domain action dan filter `search_default_*` dari konteksnya. Itulah yang
+  membedakan, misalnya, "Quotations" dan "Orders" pada model yang sama. Filter aktif dalam satu
+  kelompok digabung ATAU, antar kelompok DAN, seperti di Odoo.
+- **Kondisi `invisible`** pada field, grup, dan tab dihitung dari nilai record.
+- **Tipe kolom**: teks, angka, uang, tanggal (waktu dikonversi dari UTC), pilihan, relasi,
+  relasi jamak (chip), HTML (tag dibuang), dan gambar utama record.
+- Field kosong tidak ditampilkan.
+
+Batasannya:
+
+- **Baca saja.** Tidak ada tambah, ubah, hapus, tombol aksi, maupun alur kerja.
+- **Hanya menu yang membuka daftar record.** Laporan, grafik, pivot, dashboard, layar pengaturan,
+  dan layar khusus ditampilkan redup ("Not supported in the viewer").
+- **Tata letak diratakan.** Kolom berdampingan dan tab menjadi kartu berurutan; kanban, kalender,
+  dan baris detail (mis. baris pesanan) hanya tampil sebagai daftar nama.
+- **Ekspresi yang tidak bisa dihitung.** Kondisi dan filter Odoo ditulis sebagai ekspresi Python.
+  Evaluatornya (`py_expr.dart`) mendukung perbandingan, `and`/`or`/`not`, `in`, list, dict, dan
+  indeks, tetapi tidak pemanggilan fungsi (`context_today()`, `datetime...`). Filter yang tidak
+  bisa dihitung **tidak diterapkan** dan disebut di kepala daftar ("Not applied: ..."), karena
+  daftar bisa menampilkan lebih banyak record daripada Odoo. Kondisi `invisible` yang tidak bisa
+  dihitung dianggap "tampil".
+- Pencarian memakai nama tampilan record (`display_name`), bukan seluruh filter Odoo.
+
+Sudah dijalankan terhadap server Odoo 19: dari 61 action yang dicoba, 49 menghasilkan daftar,
+11 tidak punya daftar (tidak didukung), tidak ada yang gagal; 30 detail record terbaca tanpa
+galat. Tampilan di perangkat belum diperiksa satu per satu.
+
+| Berkas | Isi |
+|---|---|
+| `odoo_viewer_module.dart` | Rute dan pendaftaran sebagai cadangan (`odooApps: {'*': ...}`) |
+| `py_expr.dart` | Evaluator ekspresi Python untuk `invisible`, domain, dan konteks |
+| `view_arch.dart` | Pembaca XML tampilan: kolom daftar, bagian form, filter pencarian |
+| `field_format.dart` | Format nilai per tipe kolom, dan "specification" untuk membaca data |
+| `screens/` | Menu aplikasi, daftar record, detail record |
+
+Lapisan datanya ada di `OdooClient`: `loadMenus()`, `loadAction(id)`, `getViews(model, views)`,
+`webSearchRead(...)`, dan `webRead(...)`.
 
 ---
 
@@ -447,4 +516,6 @@ HTTPS (produksi).
 | `lib/shared/widgets/web_view_screen.dart` | Webview dalam aplikasi (reset kata sandi Odoo) |
 | `lib/modules/odoo_connect/` | Modul Odoo Connect: aplikasi yang bisa diakses user |
 | `lib/modules/odoo_contacts/` | Modul contoh |
+| `lib/modules/odoo_viewer/` | Viewer generik baca-saja |
+| `packages/module_interface/lib/src/odoo/odoo_views.dart` | `OdooMenuTree`, `OdooAction`, `OdooViews`, `OdooPage` |
 | `test/auth/odoo_auth_provider_test.dart` | Tes dengan server Odoo tiruan |

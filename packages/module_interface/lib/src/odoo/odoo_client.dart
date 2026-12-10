@@ -10,6 +10,7 @@ import '../token_refresh_service.dart';
 import 'odoo_api.dart';
 import 'odoo_exception.dart';
 import 'odoo_session.dart';
+import 'odoo_views.dart';
 
 /// Konfigurasi Odoo dari `.env`.
 class OdooConfig {
@@ -137,6 +138,7 @@ class OdooClient {
   // Jawaban hak akses milik sesi ini; dikosongkan saat user berganti atau logout.
   List<String>? _modules;
   List<OdooApp>? _apps;
+  OdooMenuTree? _menus;
   final Map<String, bool> _access = {};
   final Map<String, bool> _groups = {};
   // Cookie sesi dari respons terakhir; dipakai saat login, sebelum ada [_session].
@@ -498,26 +500,118 @@ class OdooClient {
     final cached = _apps;
     if (cached != null) return cached;
     final current = _requireSession();
-    final call = _apiFor(current).menuLoad;
-    final result = await callKw('ir.ui.menu', call.method, args: call.args);
-    final apps = <OdooApp>[];
-    if (result is Map) {
-      final root = result['root'];
-      final children = root is Map ? root['children'] : null;
-      for (final id in children is List ? children : const []) {
-        final menu = result['$id'];
-        if (menu is! Map) continue;
-        apps.add(
-          OdooApp(
-            id: menu['id'] is int ? menu['id'] as int : int.tryParse('$id') ?? 0,
-            name: menu['name']?.toString() ?? '',
-            xmlId: menu['xmlid'] is String ? menu['xmlid'] as String : '',
-          ),
-        );
-      }
-    }
+    final tree = await loadMenus();
+    final apps = [
+      for (final menu in tree.apps)
+        OdooApp(
+          id: menu.id,
+          name: menu.name,
+          xmlId: menu.xmlId,
+          webIcon: menu.webIcon,
+          iconBytes: menu.iconBytes,
+        ),
+    ];
     if (_session?.uid == current.uid) _apps = apps;
     return apps;
+  }
+
+  /// Seluruh menu yang tampil bagi user ini (aplikasi dan submenunya), sudah disaring menurut
+  /// hak aksesnya.
+  Future<OdooMenuTree> loadMenus() async {
+    await _ready;
+    final cached = _menus;
+    if (cached != null) return cached;
+    final current = _requireSession();
+    final call = _apiFor(current).menuLoad;
+    final result = await callKw('ir.ui.menu', call.method, args: call.args);
+    final tree = OdooMenuTree.fromJson(result is Map ? result : const {});
+    if (_session?.uid == current.uid) _menus = tree;
+    return tree;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Definisi tampilan (untuk viewer generik)
+  // ---------------------------------------------------------------------------
+
+  /// Definisi action [actionId]: model yang dibuka, tampilan, filter bawaan.
+  Future<OdooAction> loadAction(int actionId) async {
+    await _ready;
+    final current = _requireSession();
+    final result = await _rpc(_apiFor(current).actionLoadPath, {'action_id': actionId});
+    if (result is! Map) {
+      throw OdooException('Action $actionId tidak ditemukan', code: OdooException.badResponse);
+    }
+    return OdooAction.fromJson(result);
+  }
+
+  /// Definisi tampilan [model]. [views] berisi pasangan (id tampilan atau null untuk tampilan
+  /// baku, jenis), mis. `[(id: 124, type: 'list'), (id: null, type: 'form')]`.
+  Future<OdooViews> getViews(String model, List<({int? id, String type})> views) async {
+    await _ready;
+    final current = _requireSession();
+    final result = await callKw(
+      model,
+      _apiFor(current).viewsMethod,
+      kwargs: {
+        'views': [
+          for (final view in views) [view.id ?? false, view.type],
+        ],
+        'options': const <String, dynamic>{},
+      },
+    );
+    return OdooViews.fromJson(model, result is Map ? result : const {});
+  }
+
+  /// Cari dan baca record menurut [specification]: kolom yang diminta, dan untuk relasi
+  /// sub-kolomnya, mis. `{'name': {}, 'partner_id': {'fields': {'display_name': {}}}}`.
+  /// Relasi dijawab sebagai `{id, display_name}`, bukan pasangan `[id, nama]`.
+  Future<OdooPage> webSearchRead(
+    String model, {
+    required Map<String, dynamic> specification,
+    List<dynamic> domain = const [],
+    int? limit,
+    int? offset,
+    String? order,
+    Map<String, dynamic>? context,
+  }) async {
+    await _ready;
+    final current = _requireSession();
+    final result = await callKw(
+      model,
+      _apiFor(current).specSearchReadMethod,
+      kwargs: {
+        'specification': specification,
+        'domain': domain,
+        if (limit != null) 'limit': limit,
+        if (offset != null) 'offset': offset,
+        if (order != null) 'order': order,
+        if (context != null) 'context': context,
+      },
+    );
+    final records = _records(result is Map ? result['records'] : null);
+    final length = result is Map && result['length'] is int ? result['length'] as int : records.length;
+    return OdooPage(records: records, length: length);
+  }
+
+  /// Baca satu record menurut [specification]; null bila tidak ada.
+  Future<Map<String, dynamic>?> webRead(
+    String model,
+    int id, {
+    required Map<String, dynamic> specification,
+    Map<String, dynamic>? context,
+  }) async {
+    await _ready;
+    final current = _requireSession();
+    final result = await callKw(
+      model,
+      _apiFor(current).specReadMethod,
+      args: [
+        [id],
+      ],
+      kwargs: {'specification': specification, if (context != null) 'context': context},
+    );
+    final rows = _records(result);
+    return rows.isEmpty ? null : rows.first;
   }
 
   /// Apakah user boleh melakukan [operation] (`read`, `create`, `write`, `unlink`) pada [model].
@@ -566,6 +660,7 @@ class OdooClient {
   void clearAccessCache() {
     _modules = null;
     _apps = null;
+    _menus = null;
     _access.clear();
     _groups.clear();
   }
@@ -896,7 +991,13 @@ class OdooServerInfo {
 
 /// Satu aplikasi di menu utama Odoo milik user, dari [OdooClient.userApps].
 class OdooApp {
-  const OdooApp({required this.id, required this.name, required this.xmlId});
+  const OdooApp({
+    required this.id,
+    required this.name,
+    required this.xmlId,
+    this.webIcon,
+    this.iconBytes,
+  });
 
   /// Id `ir.ui.menu`.
   final int id;
@@ -910,9 +1011,22 @@ class OdooApp {
   /// Nama teknis modul pemilik menu, mis. `sale`. Kosong bila [xmlId] kosong.
   String get module => xmlId.contains('.') ? xmlId.split('.').first : '';
 
-  /// Path ikon modul di server (`/sale/static/description/icon.png`), untuk `OdooImage`.
-  /// Null bila modul pemilik menu tidak diketahui.
-  String? get iconPath => module.isEmpty ? null : '/$module/static/description/icon.png';
+  /// Lokasi ikon dari menu Odoo: "modul,path/ke/icon.png". Bisa null.
+  final String? webIcon;
+
+  /// Isi ikon dari server, bila berupa gambar raster; tampilkan dengan `Image.memory`.
+  final Uint8List? iconBytes;
+
+  /// Path ikon di server (`/sale_management/static/description/icon.png`), untuk `OdooImage`
+  /// bila [iconBytes] tidak ada. Null bila tidak diketahui.
+  String? get iconPath {
+    final icon = webIcon;
+    if (icon != null && icon.contains(',')) {
+      final parts = icon.split(',');
+      return '/${parts.first}/${parts.sublist(1).join(',')}';
+    }
+    return module.isEmpty ? null : '/$module/static/description/icon.png';
+  }
 
   @override
   String toString() => 'OdooApp($name, $xmlId)';

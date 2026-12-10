@@ -9,3 +9,4 @@ export 'src/odoo/odoo_client.dart';
 export 'src/odoo/odoo_exception.dart';
 export 'src/odoo/odoo_session.dart';
 export 'src/odoo/odoo_image.dart';
+export 'src/odoo/odoo_views.dart';

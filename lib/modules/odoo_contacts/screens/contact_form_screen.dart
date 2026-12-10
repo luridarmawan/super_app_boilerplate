@@ -4,6 +4,8 @@ import 'package:module_interface/module_interface.dart';
 
 import 'contacts_screen.dart' show odooErrorMessage, odooText;
 
+import '../../../shared/widgets/system_nav_padding.dart';
+
 /// Tambah kontak baru ([id] null) atau ubah/hapus kontak yang ada.
 class OdooContactFormScreen extends StatefulWidget {
   const OdooContactFormScreen({super.key, this.id});
@@ -171,7 +173,7 @@ class _OdooContactFormScreenState extends State<OdooContactFormScreen> {
             ),
         ],
       ),
-      body: SafeArea(child: _buildBody()),
+      body: _buildBody(),
     );
   }
 
@@ -195,7 +197,7 @@ class _OdooContactFormScreenState extends State<OdooContactFormScreen> {
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         children: [
           TextFormField(
             controller: _name,

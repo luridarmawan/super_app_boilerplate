@@ -38,6 +38,9 @@ abstract class BaseModule {
   /// Aplikasi Odoo yang ditangani modul ini: nama teknis modul Odoo → rute layar di aplikasi,
   /// mis. `{'contacts': '/odoo-contacts'}`. Odoo Connect membuka rute itu saat ikon aplikasi
   /// Odoo yang bersangkutan diketuk.
+  ///
+  /// Kunci `*` berarti "semua aplikasi yang tidak ditangani modul lain" (viewer generik);
+  /// `{menuId}` di rutenya diganti id menu aplikasi yang diketuk.
   Map<String, String> get odooApps => const {};
   Future<void> initialize() async {}
   Future<void> dispose() async {}
