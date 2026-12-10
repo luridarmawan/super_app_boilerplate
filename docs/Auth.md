@@ -54,7 +54,7 @@ BaseAuthService (Interface)
 Configure the auth provider in `.env` file:
 
 ```env
-# Auth Provider: 'customApi' (= 'simpleJwtLogin', default), 'carik', or 'firebase'
+# Auth Provider: 'customApi' (= 'simpleJwtLogin', default), 'carik', 'firebase', or 'odoo'
 AUTH_PROVIDER="customApi"
 ```
 
@@ -66,6 +66,7 @@ registry `lib/core/auth/auth_providers.dart`:
 | `customApi` (baku), `simpleJwtLogin` | `CustomApiAuthProvider` | WordPress + plugin Simple JWT Login, atau API kustom berformat serupa |
 | `carik` | `CarikAuthProvider` | Backend Carik (dashboard boilerplate), lihat [Carik Provider](#carik-provider) |
 | `firebase` | `FirebaseAuthProvider` | Firebase Auth (mock) |
+| `odoo` | `OdooAuthProvider` | Server Odoo 19/20 (sesi web), lihat [Odoo Provider](#odoo-provider) |
 
 > **Penting:** id dicocokkan persis (camelCase). Id yang tidak dikenal jatuh ke `customApi`
 > dengan peringatan di log debug.
@@ -147,6 +148,102 @@ Hal yang perlu diketahui:
 - **Perangkat.** `device` (nama aplikasi, versi, platform) tampil di Profil → Token API di web,
   tempat user bisa mencabut token tiap perangkat.
 - Verifikasi email dikirim server saat registrasi; kirim ulang dari aplikasi belum tersedia.
+
+### Odoo Provider
+
+Untuk aplikasi yang datanya ada di server Odoo. Didukung: **Odoo 19 dan 20**.
+
+```env
+AUTH_PROVIDER="odoo"
+ODOO_BASE_URL="https://erpindonesia.com"   # origin, tanpa path
+ODOO_DB="nama_database"                    # boleh kosong bila server hanya punya satu database
+ODOO_VERSION="auto"                        # 19 / 20 / auto (mengikuti versi server)
+ENABLE_GOOGLE_LOGIN=false
+```
+
+Bila `ODOO_BASE_URL` kosong, origin dari `AUTH_LOGIN_URL` yang dipakai. `AUTH_*_URL` lain tidak
+dipakai. Tidak perlu modul tambahan di server.
+
+Endpoint yang dipakai (JSON-RPC bawaan web client Odoo):
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Versi server | `POST /web/webclient/version_info` | Hanya bila `ODOO_VERSION=auto` |
+| Daftar database | `POST /web/database/list` | Hanya bila `ODOO_DB` kosong |
+| Login | `POST /web/session/authenticate` `{ db, login, password }` | Membalas cookie `session_id` |
+| Cek sesi | `POST /web/session/get_session_info` | Dipakai `refreshAccessToken()` |
+| Logout | `POST /web/session/destroy` | |
+| Ganti sandi | `POST /web/session/change_password` | |
+| Ubah nama | `write` pada `res.users` | Lewat `call_kw` |
+| Data model | `POST /web/dataset/call_kw/<model>/<method>` | Lewat `OdooClient` |
+
+Hal yang perlu diketahui:
+
+- **Sesi cookie, bukan Bearer.** `accessToken` berisi nilai cookie `session_id`. Odoo memutar id
+  sesi secara berkala; `OdooClient` menangkap `Set-Cookie` di setiap respons dan menyimpannya.
+  `AUTH_USE_COOKIE` tidak berpengaruh: cookie dikelola `OdooClient` sendiri.
+- **Tidak ada refresh token.** Sesi diperpanjang server selama dipakai. Saat Odoo menjawab
+  "Session Expired", aplikasi logout otomatis dan membuka layar login.
+- **Login boleh username.** Form login menerima `admin`, tidak hanya email.
+- **Belum didukung** (Odoo standar hanya menyediakannya sebagai halaman web): login Google,
+  pendaftaran, lupa sandi, dan akun dengan 2FA/TOTP. Semuanya ditolak dengan pesan yang jelas.
+- **Foto profil** tidak tampil: `/web/image` butuh cookie sesi. Modul bisa memuat gambar dengan
+  `Image.network(odoo.imageUrl('res.partner', id), headers: odoo.authHeaders)`.
+- **JWT.** Odoo standar tidak menerbitkan JWT. `OdooSession` sudah punya skema `bearer`
+  (`OdooClient.adoptSession`) untuk API key atau JWT dari modul server, tetapi alur login JWT
+  bergantung pada modul yang dipasang di server.
+- **Server lokal.** `127.0.0.1` di HP menunjuk ke HP itu sendiri. Emulator Android:
+  `http://10.0.2.2:8069`; HP fisik: IP LAN komputer, atau `adb reverse tcp:8069 tcp:8069`.
+  HTTP polos sudah diizinkan di Android; iOS perlu pengecualian ATS di `Info.plist`.
+- **Build web** terkendala CORS dan cookie lintas-origin karena Odoo tidak mengirim header CORS.
+
+#### Memakai data Odoo dari modul
+
+`OdooClient` ada di `package:module_interface`, jadi modul tidak mengurus sesi sendiri:
+
+```dart
+import 'package:module_interface/module_interface.dart';
+
+final odoo = OdooClient.instance;
+
+final partners = await odoo.searchRead(
+  'res.partner',
+  domain: [['is_company', '=', true]],
+  fields: ['name', 'email'],
+  limit: 20,
+  order: 'name asc',
+);
+final id = await odoo.create('res.partner', {'name': 'Budi'});
+await odoo.write('res.partner', [id], {'phone': '0812'});
+await odoo.unlink('res.partner', [id]);
+
+// Method model apa pun, atau rute JSON-RPC modul kustom:
+await odoo.callKw('sale.order', 'action_confirm', args: [[orderId]]);
+await odoo.rpc('/my_module/endpoint', {'key': 'value'});
+```
+
+Tersedia: `searchRead`, `read`, `searchCount`, `create`, `write`, `unlink`, `callKw`, `rpc`.
+Kesalahan server dilempar sebagai `OdooException` (`isAccessError`, `isValidation`,
+`isSessionExpired`); gangguan jaringan sebagai `DioException`.
+
+#### Menambah versi Odoo
+
+Perbedaan antar versi (path endpoint, bentuk payload) dikumpulkan di `OdooApi`. Versi baru cukup
+meng-extend versi terdekat dan didaftarkan sebelum `runApp`:
+
+```dart
+class Odoo21Api extends Odoo20Api {
+  const Odoo21Api();
+  @override
+  int get major => 21;
+  // timpa path/payload yang berubah
+}
+
+OdooVersions.register(const Odoo21Api());
+```
+
+Versi server yang belum punya adapter memakai adapter terdekat di bawahnya, dengan peringatan di
+log debug.
 
 ---
 
@@ -596,6 +693,8 @@ ship inside the APK/AAB.
 |------|-------------|
 | `lib/core/auth/auth_interface.dart` | BaseAuthService abstract class + AuthUser model |
 | `lib/core/auth/auth_providers.dart` | Registry `AUTH_PROVIDER` → provider |
+| `lib/core/auth/odoo_auth_provider.dart` | Auth provider Odoo |
+| `packages/module_interface/lib/src/odoo/` | `OdooClient`, adapter versi (`OdooApi`), `OdooSession`, `OdooException` |
 | `lib/core/auth/custom_api_provider.dart` | Custom API / Simple JWT Login implementation |
 | `lib/core/auth/carik_auth_provider.dart` | Backend Carik (token Bearer `/v1/auth/token`) |
 | `lib/core/auth/firebase_provider.dart` | Firebase Auth implementation |

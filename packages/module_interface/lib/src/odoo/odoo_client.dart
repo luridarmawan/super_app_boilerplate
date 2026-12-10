@@ -1,0 +1,604 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../token_refresh_service.dart';
+import 'odoo_api.dart';
+import 'odoo_exception.dart';
+import 'odoo_session.dart';
+
+/// Konfigurasi Odoo dari `.env`.
+class OdooConfig {
+  OdooConfig._();
+
+  /// Nilai `.env` tanpa tanda kutip pembungkus. flutter_dotenv mengembalikan `KEY=""` apa adanya
+  /// (dua tanda kutip), bukan string kosong.
+  static String? _env(String key) {
+    if (!dotenv.isInitialized) return null;
+    var value = dotenv.env[key]?.trim();
+    if (value == null) return null;
+    while (value!.length >= 2 &&
+        ((value.startsWith('"') && value.endsWith('"')) ||
+            (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.substring(1, value.length - 1).trim();
+    }
+    return value;
+  }
+
+  /// Origin server Odoo. `ODOO_BASE_URL`; bila kosong, origin dari `AUTH_LOGIN_URL`.
+  static String get baseUrl {
+    final own = (_env('ODOO_BASE_URL') ?? '').trim();
+    return originOf(own.isNotEmpty ? own : (_env('AUTH_LOGIN_URL') ?? ''));
+  }
+
+  /// Nama database (`ODOO_DB`). Boleh kosong bila server hanya punya satu database dan
+  /// mengizinkan `/web/database/list`.
+  static String get database => (_env('ODOO_DB') ?? '').trim();
+
+  /// `ODOO_VERSION`: "19", "20", atau "auto" (baku) untuk mengikuti versi server.
+  static String get version => (_env('ODOO_VERSION') ?? 'auto').trim();
+
+  /// "https://erp.example.com/web/login" → "https://erp.example.com".
+  static String originOf(String url) {
+    final text = url.trim();
+    if (text.isEmpty) return '';
+    final uri = Uri.tryParse(text);
+    if (uri == null || uri.host.isEmpty) return text.replaceAll(RegExp(r'/+$'), '');
+    return uri.origin;
+  }
+}
+
+/// Klien Odoo untuk aplikasi dan modul: login sesi, lalu memanggil method model (ORM).
+///
+/// ```dart
+/// final odoo = OdooClient.instance;
+/// final partners = await odoo.searchRead(
+///   'res.partner',
+///   domain: [['is_company', '=', true]],
+///   fields: ['name', 'email'],
+///   limit: 20,
+/// );
+/// final id = await odoo.create('res.partner', {'name': 'Budi'});
+/// await odoo.write('res.partner', [id], {'phone': '0812'});
+/// ```
+///
+/// Login dan logout ditangani auth provider `odoo`; modul cukup memakai [instance]. Kesalahan
+/// server dilempar sebagai [OdooException]. Saat sesi berakhir, klien menghapus sesinya dan
+/// memicu auto-logout aplikasi lewat [TokenRefreshService.expireSession].
+class OdooClient {
+  OdooClient({Dio? dio, String? baseUrl, String? database, String? version})
+    : _baseUrl = OdooConfig.originOf(baseUrl ?? OdooConfig.baseUrl),
+      _database = database ?? OdooConfig.database,
+      _configuredMajor = OdooVersions.parseMajor(version ?? OdooConfig.version),
+      _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+              // Envelope JSON-RPC dibaca sendiri, termasuk saat status bukan 2xx.
+              validateStatus: (_) => true,
+            ),
+          ) {
+    _ready = _restore();
+  }
+
+  static OdooClient? _instance;
+
+  /// Instance bersama aplikasi dan semua modul.
+  static OdooClient get instance => _instance ??= OdooClient();
+
+  /// Ganti instance bersama (untuk pengujian atau konfigurasi kustom).
+  static set instance(OdooClient client) => _instance = client;
+
+  static const String _storageKey = 'odoo_session';
+  static const String _versionInfoPath = '/web/webclient/version_info';
+
+  final Dio _dio;
+  final String _baseUrl;
+  final String _database;
+  final int? _configuredMajor;
+  late final Future<void> _ready;
+
+  OdooSession? _session;
+  OdooApi? _api;
+  int _requestId = 0;
+  // Cookie sesi dari respons terakhir; dipakai saat login, sebelum ada [_session].
+  String? _lastCookie;
+  final StreamController<OdooSession?> _changes = StreamController<OdooSession?>.broadcast();
+
+  /// Selesai setelah sesi tersimpan dimuat. Pemanggilan API menunggunya sendiri.
+  Future<void> get ready => _ready;
+
+  String get baseUrl => _baseUrl;
+
+  /// Sesi aktif, atau null bila belum login.
+  OdooSession? get session => _session;
+  bool get isAuthenticated => _session != null;
+
+  /// Sesi baru, pergantian token, atau null saat sesi berakhir/logout.
+  Stream<OdooSession?> get sessionChanges => _changes.stream;
+
+  /// Adapter versi yang sedang dipakai; null sebelum versi server diketahui.
+  OdooApi? get api => _api;
+
+  /// Header kredensial untuk mengunduh berkas Odoo di luar klien ini, mis. gambar dari
+  /// [imageUrl]: `Image.network(url, headers: odoo.authHeaders)`.
+  Map<String, String> get authHeaders {
+    final session = _session;
+    if (session == null) return const {};
+    return _credentialHeaders(session.scheme, session.token, _api ?? OdooVersions.forMajor(session.major));
+  }
+
+  /// URL gambar sebuah record; unduh bersama [authHeaders].
+  String imageUrl(String model, int id, {String field = 'image_128'}) {
+    final api = _api ?? OdooVersions.forMajor(_session?.major ?? OdooVersions.supported.last);
+    return '$_baseUrl${api.imagePath(model, id, field)}';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sesi
+  // ---------------------------------------------------------------------------
+
+  /// Login dengan [login] (email atau username Odoo) dan [password].
+  ///
+  /// Melempar [OdooException]: `isAccessDenied` bila sandi salah, kode
+  /// [OdooException.mfaRequired] bila akun memakai verifikasi dua langkah.
+  Future<OdooSession> authenticate({
+    required String login,
+    required String password,
+    String? database,
+  }) async {
+    await _ready;
+    _requireBaseUrl();
+    final api = await _resolveApi();
+    final db = await _resolveDatabase(api, database);
+
+    _lastCookie = null;
+    final result = await _rpc(
+      api.authenticatePath,
+      api.authenticateParams(db: db, login: login, password: password),
+      anonymous: true,
+    );
+    final info = result is Map ? Map<String, dynamic>.from(result) : const <String, dynamic>{};
+    final uid = info['uid'];
+    if (uid is! int) {
+      // Sandi benar tetapi Odoo menahan sesi sampai kode TOTP dimasukkan.
+      throw OdooException(
+        'Akun ini memakai verifikasi dua langkah (2FA) yang belum didukung aplikasi.',
+        code: OdooException.mfaRequired,
+      );
+    }
+    final cookie = _lastCookie;
+    if (cookie == null || cookie.isEmpty) {
+      throw OdooException(
+        'Server tidak mengirim cookie sesi (${api.sessionCookieName}).',
+        code: OdooException.badResponse,
+      );
+    }
+    final session = _sessionFrom(info, token: cookie, db: db, fallbackMajor: api.major);
+    await _setSession(session);
+    return session;
+  }
+
+  /// Pasang sesi yang didapat di luar [authenticate], mis. token Bearer (API key atau JWT dari
+  /// modul server) dengan [OdooAuthScheme.bearer].
+  Future<void> adoptSession(OdooSession session) async {
+    await _ready;
+    await _setSession(session);
+  }
+
+  /// Tanyakan ke server apakah sesi masih berlaku, sekaligus menyegarkan datanya.
+  /// Mengembalikan null bila sesi sudah berakhir (auto-logout terpicu). Gangguan jaringan
+  /// dilempar sebagai [DioException]: itu bukan tanda sesi berakhir.
+  Future<OdooSession?> checkSession() async {
+    await _ready;
+    final current = _session;
+    if (current == null) return null;
+    try {
+      final result = await _rpc(_apiFor(current).sessionInfoPath, const {});
+      final info = result is Map ? Map<String, dynamic>.from(result) : const <String, dynamic>{};
+      if (info['uid'] is! int) {
+        await _expire();
+        return null;
+      }
+      final active = _session ?? current;
+      final fresh = _sessionFrom(
+        info,
+        token: active.token,
+        db: active.db,
+        fallbackMajor: active.major,
+        scheme: active.scheme,
+      );
+      await _setSession(fresh);
+      return fresh;
+    } on OdooException catch (e) {
+      if (e.isSessionExpired) return null;
+      rethrow;
+    }
+  }
+
+  /// Akhiri sesi di server lalu hapus dari perangkat. Kegagalan jaringan tidak menghalangi
+  /// penghapusan lokal.
+  Future<void> logout() async {
+    await _ready;
+    final current = _session;
+    if (current == null) return;
+    if (current.scheme == OdooAuthScheme.cookie) {
+      try {
+        await _post(
+          _apiFor(current).logoutPath,
+          const {},
+          session: current,
+          receiveTimeout: const Duration(seconds: 10),
+        );
+      } catch (e) {
+        debugPrint('[ODOO] logout request failed: $e');
+      }
+    }
+    await _setSession(null);
+  }
+
+  /// Ganti sandi user yang sedang login.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _ready;
+    final current = _requireSession();
+    final api = _apiFor(current);
+    final result = await _rpc(
+      api.changePasswordPath,
+      api.changePasswordParams(currentPassword: currentPassword, newPassword: newPassword),
+    );
+    if (result is Map && result['error'] != null) {
+      throw OdooException(result['error'].toString());
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Model (ORM)
+  // ---------------------------------------------------------------------------
+
+  /// Panggil [method] pada [model]. `context` di [kwargs] digabung dengan konteks user.
+  Future<dynamic> callKw(
+    String model,
+    String method, {
+    List<dynamic> args = const [],
+    Map<String, dynamic> kwargs = const {},
+  }) async {
+    await _ready;
+    final current = _requireSession();
+    final api = _apiFor(current);
+    final extra = kwargs['context'];
+    final merged = <String, dynamic>{
+      ...kwargs,
+      'context': {...current.context, if (extra is Map) ...Map<String, dynamic>.from(extra)},
+    };
+    return _rpc(
+      api.callKwPath(model, method),
+      api.callKwParams(model: model, method: method, args: args, kwargs: merged),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> searchRead(
+    String model, {
+    List<dynamic> domain = const [],
+    List<String>? fields,
+    int? limit,
+    int? offset,
+    String? order,
+    Map<String, dynamic>? context,
+  }) async {
+    final result = await callKw(
+      model,
+      'search_read',
+      kwargs: {
+        'domain': domain,
+        if (fields != null) 'fields': fields,
+        if (limit != null) 'limit': limit,
+        if (offset != null) 'offset': offset,
+        if (order != null) 'order': order,
+        if (context != null) 'context': context,
+      },
+    );
+    return _records(result);
+  }
+
+  Future<List<Map<String, dynamic>>> read(
+    String model,
+    List<int> ids, {
+    List<String>? fields,
+    Map<String, dynamic>? context,
+  }) async {
+    final result = await callKw(
+      model,
+      'read',
+      args: [ids],
+      kwargs: {if (fields != null) 'fields': fields, if (context != null) 'context': context},
+    );
+    return _records(result);
+  }
+
+  Future<int> searchCount(
+    String model, {
+    List<dynamic> domain = const [],
+    Map<String, dynamic>? context,
+  }) async {
+    final result = await callKw(model, 'search_count', args: [domain], kwargs: {if (context != null) 'context': context});
+    return result is int ? result : 0;
+  }
+
+  /// Buat satu record; mengembalikan id-nya.
+  Future<int> create(
+    String model,
+    Map<String, dynamic> values, {
+    Map<String, dynamic>? context,
+  }) async {
+    final result = await callKw(
+      model,
+      'create',
+      args: [
+        [values],
+      ],
+      kwargs: {if (context != null) 'context': context},
+    );
+    if (result is int) return result;
+    if (result is List && result.isNotEmpty && result.first is int) return result.first as int;
+    throw OdooException('Respons create tidak dikenali', code: OdooException.badResponse);
+  }
+
+  Future<bool> write(
+    String model,
+    List<int> ids,
+    Map<String, dynamic> values, {
+    Map<String, dynamic>? context,
+  }) async {
+    final result = await callKw(model, 'write', args: [ids, values], kwargs: {if (context != null) 'context': context});
+    return result == true;
+  }
+
+  Future<bool> unlink(String model, List<int> ids, {Map<String, dynamic>? context}) async {
+    final result = await callKw(model, 'unlink', args: [ids], kwargs: {if (context != null) 'context': context});
+    return result == true;
+  }
+
+  /// Panggil rute JSON-RPC apa pun di server (mis. controller modul kustom ber-`type='jsonrpc'`).
+  Future<dynamic> rpc(String path, [Map<String, dynamic> params = const {}]) async {
+    await _ready;
+    return _rpc(path, params);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal
+  // ---------------------------------------------------------------------------
+
+  List<Map<String, dynamic>> _records(dynamic result) {
+    if (result is! List) return const [];
+    return [
+      for (final row in result)
+        if (row is Map) Map<String, dynamic>.from(row),
+    ];
+  }
+
+  void _requireBaseUrl() {
+    if (_baseUrl.isEmpty) {
+      throw OdooException('ODOO_BASE_URL belum diatur di .env', code: OdooException.notConfigured);
+    }
+  }
+
+  OdooSession _requireSession() {
+    final current = _session;
+    if (current == null) {
+      throw OdooException('Belum login ke Odoo', code: OdooException.notAuthenticated);
+    }
+    return current;
+  }
+
+  OdooApi _apiFor(OdooSession session) => _api ??= OdooVersions.forMajor(session.major);
+
+  /// Versi dari `ODOO_VERSION`, atau ditanyakan ke server bila "auto".
+  Future<OdooApi> _resolveApi() async {
+    final configured = _configuredMajor;
+    if (configured != null) return _api = OdooVersions.forMajor(configured);
+    final result = await _rpc(_versionInfoPath, const {}, anonymous: true);
+    final major = result is Map ? _majorOf(result) : null;
+    if (major == null) {
+      throw OdooException(
+        'Versi Odoo tidak terbaca dari server; isi ODOO_VERSION di .env.',
+        code: OdooException.badResponse,
+      );
+    }
+    return _api = OdooVersions.forMajor(major);
+  }
+
+  Future<String> _resolveDatabase(OdooApi api, String? requested) async {
+    final explicit = (requested ?? '').trim().isNotEmpty ? requested!.trim() : _database;
+    if (explicit.isNotEmpty) return explicit;
+    dynamic result;
+    try {
+      result = await _rpc(api.databaseListPath, const {}, anonymous: true);
+    } on OdooException {
+      result = null;
+    }
+    if (result is List && result.length == 1) return result.first.toString();
+    throw OdooException(
+      result is List && result.length > 1
+          ? 'Server punya beberapa database; isi ODOO_DB di .env.'
+          : 'Nama database tidak diketahui; isi ODOO_DB di .env.',
+      code: OdooException.notConfigured,
+    );
+  }
+
+  int? _majorOf(Map<dynamic, dynamic> info) {
+    final parts = info['server_version_info'];
+    if (parts is List && parts.isNotEmpty) {
+      final first = parts.first;
+      if (first is int) return first;
+      final parsed = OdooVersions.parseMajor(first?.toString());
+      if (parsed != null) return parsed;
+    }
+    return OdooVersions.parseMajor(info['server_version']?.toString());
+  }
+
+  OdooSession _sessionFrom(
+    Map<String, dynamic> info, {
+    required String token,
+    required String db,
+    required int fallbackMajor,
+    OdooAuthScheme scheme = OdooAuthScheme.cookie,
+  }) {
+    final context = info['user_context'];
+    final companies = info['user_companies'];
+    final company = companies is Map ? companies['current_company'] : info['company_id'];
+    final partner = info['partner_id'];
+    return OdooSession(
+      token: token,
+      scheme: scheme,
+      baseUrl: _baseUrl,
+      db: (info['db']?.toString().isNotEmpty ?? false) ? info['db'].toString() : db,
+      uid: info['uid'] as int,
+      major: _majorOf(info) ?? fallbackMajor,
+      login: info['username']?.toString(),
+      name: info['name']?.toString(),
+      partnerId: partner is int ? partner : null,
+      companyId: company is int ? company : null,
+      context: context is Map ? Map<String, dynamic>.from(context) : const {},
+    );
+  }
+
+  Map<String, String> _credentialHeaders(OdooAuthScheme scheme, String token, OdooApi api) {
+    switch (scheme) {
+      case OdooAuthScheme.cookie:
+        // Di web, browser yang mengelola cookie; header Cookie tidak boleh diisi sendiri.
+        return kIsWeb ? const {} : {'Cookie': '${api.sessionCookieName}=$token'};
+      case OdooAuthScheme.bearer:
+        return {'Authorization': 'Bearer $token'};
+    }
+  }
+
+  /// Kirim JSON-RPC dan kembalikan `result`; `error` dilempar sebagai [OdooException].
+  /// [anonymous]: tanpa kredensial (login, info versi, daftar database).
+  Future<dynamic> _rpc(String path, Map<String, dynamic> params, {bool anonymous = false}) async {
+    final sent = anonymous ? null : _session;
+    final response = await _post(path, params, session: sent);
+    final body = response.data;
+    if (body is! Map) {
+      throw OdooException(
+        'Respons server tidak dikenali (${response.statusCode}). Periksa ODOO_BASE_URL.',
+        code: OdooException.badResponse,
+      );
+    }
+    final error = body['error'];
+    if (error is Map) {
+      final exception = OdooException.fromRpcError(Map<String, dynamic>.from(error));
+      if (exception.debug != null) debugPrint('[ODOO] $path: ${exception.debug}');
+      if (exception.isSessionExpired && sent != null) await _expire();
+      throw exception;
+    }
+    return body['result'];
+  }
+
+  Future<Response<dynamic>> _post(
+    String path,
+    Map<String, dynamic> params, {
+    OdooSession? session,
+    Duration? receiveTimeout,
+  }) async {
+    _requireBaseUrl();
+    final api = _api ?? OdooVersions.forMajor(session?.major ?? OdooVersions.supported.last);
+    final response = await _dio.post<dynamic>(
+      '$_baseUrl$path',
+      data: {'jsonrpc': '2.0', 'method': 'call', 'params': params, 'id': ++_requestId},
+      options: Options(
+        contentType: Headers.jsonContentType,
+        responseType: ResponseType.json,
+        receiveTimeout: receiveTimeout,
+        headers: {
+          'Accept': 'application/json',
+          if (session != null) ..._credentialHeaders(session.scheme, session.token, api),
+        },
+        extra: {'withCredentials': true},
+      ),
+    );
+    await _captureCookie(response, api, sentWith: session);
+    return response;
+  }
+
+  /// Odoo memutar id sesi secara berkala lewat `Set-Cookie`; nilai baru harus dipakai di
+  /// request berikutnya, kalau tidak sesi lama akan ditolak.
+  Future<void> _captureCookie(
+    Response<dynamic> response,
+    OdooApi api, {
+    OdooSession? sentWith,
+  }) async {
+    final headers = response.headers.map['set-cookie'];
+    if (headers == null) return;
+    final prefix = '${api.sessionCookieName}=';
+    for (final header in headers) {
+      final first = header.split(';').first.trim();
+      if (!first.startsWith(prefix)) continue;
+      final value = first.substring(prefix.length);
+      if (value.isEmpty) continue;
+      _lastCookie = value;
+      final current = _session;
+      // Hanya untuk sesi yang mengirim request ini, agar jawaban yang terlambat tidak
+      // menimpa sesi baru.
+      if (current != null &&
+          identical(current, sentWith) &&
+          current.scheme == OdooAuthScheme.cookie &&
+          current.token != value) {
+        await _setSession(current.copyWith(token: value));
+      }
+    }
+  }
+
+  Future<void> _expire() async {
+    if (_session == null) return;
+    debugPrint('[ODOO] session expired');
+    await _setSession(null);
+    TokenRefreshService.instance.expireSession();
+  }
+
+  Future<void> _setSession(OdooSession? session) async {
+    _session = session;
+    if (session != null) _api = OdooVersions.forMajor(session.major);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (session == null) {
+        await prefs.remove(_storageKey);
+      } else {
+        await prefs.setString(_storageKey, jsonEncode(session.toJson()));
+      }
+    } catch (e) {
+      debugPrint('[ODOO] persist session failed: $e');
+    }
+    if (!_changes.isClosed) _changes.add(session);
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final saved = OdooSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      // Sesi milik server lain (ODOO_BASE_URL diganti) tidak dipakai.
+      if (saved == null || (_baseUrl.isNotEmpty && saved.baseUrl != _baseUrl)) {
+        await prefs.remove(_storageKey);
+        return;
+      }
+      _session = saved;
+      _api = OdooVersions.forMajor(saved.major);
+    } catch (e) {
+      debugPrint('[ODOO] restore session failed: $e');
+    }
+  }
+
+  void dispose() {
+    _changes.close();
+  }
+}
