@@ -12,6 +12,29 @@ Super App adalah aplikasi mobile (Android & iOS) yang dibangun dengan arsitektur
 
 ---
 
+## 🔐 Pilihan Autentikasi
+
+Salah satu fitur utama Super App Boilerplate: cara login dipilih lewat `.env`, tanpa mengubah
+layar login maupun modul. Satu aplikasi bisa dihubungkan ke backend yang berbeda hanya dengan
+mengganti konfigurasi.
+
+| Pilihan | Keterangan | Konfigurasi |
+|---|---|---|
+| **Simple login** | Email dan kata sandi ke REST API milik sendiri | `AUTH_PROVIDER="customApi"` + `AUTH_LOGIN_URL` |
+| **WordPress** | Login ke situs WordPress lewat plugin Simple JWT Login | `AUTH_PROVIDER="simpleJwtLogin"`, lihat [WordPress.md](docs/WordPress.md) |
+| **Google** | Tombol "Sign in with Google"; ID token diverifikasi backend. Belum tersedia untuk provider `odoo` | `ENABLE_GOOGLE_LOGIN=true` + `GOOGLE_CLIENT_ID` |
+| **Odoo** | Login dengan akun Odoo 19/20, lalu membaca dan menulis data Odoo dari modul | `AUTH_PROVIDER="odoo"`, lihat [Odoo-Connector.md](docs/Odoo-Connector.md) |
+
+Semua pilihan memakai kontrak yang sama (`BaseAuthService`), jadi backend lain bisa ditambahkan
+dengan mendaftarkan provider baru:
+
+```dart
+AuthProviders.register('myBackend', () => MyBackendAuthProvider());
+```
+
+Panduan lengkap, daftar provider, endpoint, dan seluruh opsi `.env`: **[docs/Auth.md](docs/Auth.md)**.
+
+---
 
 ## 🚀 Persiapan untuk build
 
@@ -80,8 +103,9 @@ make build
 | [docs/adr/](docs/adr/README.md) | **Architecture Decision Records** — keputusan arsitektur & alasannya |
 | [Development-and-Build.md](docs/Development-and-Build.md) | Setup environment & build |
 | [API.md](docs/API.md) | Network layer (Dio + Retrofit) |
-| [Auth.md](docs/Auth.md) | Authentication system & endpoints |
+| [Auth.md](docs/Auth.md) | **Pilihan autentikasi**: custom API, WordPress, Google, Odoo & endpoint-nya |
 | [WordPress.md](docs/WordPress.md) | WordPress REST API & JWT Auth support |
+| [Odoo-Connector.md](docs/Odoo-Connector.md) | Login Odoo, `OdooClient` untuk modul, Odoo Connect & viewer generik |
 | [Modular.md](docs/Modular.md) | Modular architecture guide |
 | [SubModule.md](docs/SubModule.md) | External modules integration |
 | [Remote-Config.md](docs/Remote-Config.md) | Firebase / Custom Remote Config |
