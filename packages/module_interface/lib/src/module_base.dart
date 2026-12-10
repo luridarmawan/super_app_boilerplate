@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -34,6 +34,14 @@ abstract class BaseModule {
   List<NavigationItem> get menuItems => [];
   List<QuickActionItem> get quickActions => [];
   List<String> get dependencies => [];
+
+  /// Aplikasi Odoo yang ditangani modul ini: nama teknis modul Odoo → rute layar di aplikasi,
+  /// mis. `{'contacts': '/odoo-contacts'}`. Odoo Connect membuka rute itu saat ikon aplikasi
+  /// Odoo yang bersangkutan diketuk.
+  ///
+  /// Kunci `*` berarti "semua aplikasi yang tidak ditangani modul lain" (viewer generik);
+  /// `{menuId}` di rutenya diganti id menu aplikasi yang diketuk.
+  Map<String, String> get odooApps => const {};
   Future<void> initialize() async {}
   Future<void> dispose() async {}
   Future<void> onUserLogin() async {}
@@ -52,6 +60,14 @@ abstract class BaseModule {
 
   @override
   int get hashCode => name.hashCode;
+}
+
+/// A dashboard widget that is shown only while it has something to show (e.g. a card for
+/// event officials, only for users with an assignment). The dashboard leaves hidden widgets
+/// out of the grid, so they leave no empty cell.
+abstract interface class ConditionalDashboardWidget {
+  /// Watch providers through [ref] so the dashboard rebuilds when visibility changes.
+  bool isVisible(WidgetRef ref);
 }
 
 class DashboardWidgetConfig {

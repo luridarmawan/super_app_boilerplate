@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../auth/change_password_screen.dart';
+import '../../shared/widgets/user_avatar_image.dart';
 
 /// Profile Screen - User profile details
 class ProfileScreen extends ConsumerWidget {
@@ -81,13 +81,9 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         child: ClipOval(
                           child: user?.photoUrl != null
-                              ? CachedNetworkImage(
-                                  imageUrl: user!.photoUrl!,
-                                  fit: BoxFit.cover,
-                                  placeholder: (context, url) =>
-                                      _buildDefaultAvatar(colorScheme),
-                                  errorWidget: (context, url, error) =>
-                                      _buildDefaultAvatar(colorScheme),
+                              ? UserAvatarImage(
+                                  url: user!.photoUrl!,
+                                  fallback: _buildDefaultAvatar(colorScheme),
                                 )
                               : _buildDefaultAvatar(colorScheme),
                         ),
@@ -411,13 +407,9 @@ class EmbeddedProfileContent extends ConsumerWidget {
                   ),
                   child: ClipOval(
                     child: user?.photoUrl != null
-                        ? CachedNetworkImage(
-                            imageUrl: user!.photoUrl!,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) =>
-                                _buildDefaultAvatar(colorScheme),
-                            errorWidget: (context, url, error) =>
-                                _buildDefaultAvatar(colorScheme),
+                        ? UserAvatarImage(
+                            url: user!.photoUrl!,
+                            fallback: _buildDefaultAvatar(colorScheme),
                           )
                         : _buildDefaultAvatar(colorScheme),
                   ),

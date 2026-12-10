@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/config/app_config.dart';
 import '../../core/auth/auth_interface.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/notification/notification_test_panel.dart';
+import 'user_avatar_image.dart';
 
 /// Custom Sidebar menggunakan Material 3 NavigationDrawer
 class CustomSidebar extends ConsumerWidget {
@@ -211,13 +211,11 @@ class CustomSidebar extends ConsumerWidget {
               ),
               child: ClipOval(
                 child: user?.photoUrl != null
-                    ? CachedNetworkImage(
-                        imageUrl: user!.photoUrl!,
+                    ? UserAvatarImage(
+                        url: user!.photoUrl!,
                         width: 80,
                         height: 80,
-                        fit: BoxFit.cover,
-                        placeholder: (context, url) => _buildDefaultAvatar(colorScheme),
-                        errorWidget: (context, url, error) => _buildDefaultAvatar(colorScheme),
+                        fallback: _buildDefaultAvatar(colorScheme),
                       )
                     : _buildDefaultAvatar(colorScheme),
               ),

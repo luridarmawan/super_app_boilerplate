@@ -4,6 +4,7 @@ import 'auth_interface.dart';
 import 'carik_auth_provider.dart';
 import 'custom_api_provider.dart';
 import 'firebase_provider.dart';
+import 'odoo_auth_provider.dart';
 
 /// Pembuat instance auth provider.
 typedef AuthProviderFactory = BaseAuthService Function();
@@ -24,6 +25,8 @@ class AuthProviders {
     // Backend Carik (dashboard boilerplate): token Bearer dari /v1/auth/token.
     'carik': () => CarikAuthProvider(),
     'firebase': () => FirebaseAuthProvider(),
+    // Server Odoo 19/20: sesi web (cookie session_id), data lewat OdooClient.
+    'odoo': () => OdooAuthProvider(),
   };
 
   /// Id provider yang tersedia.

@@ -6,6 +6,7 @@ Complete documentation for the OSA authentication system.
 > - **[README.md](../README.md)** - Main project documentation
 > - **[API.md](./API.md)** - Network layer documentation
 > - **[SuperApp-Architecture.md](./SuperApp-Architecture.md)** - Architecture overview
+> - **[Odoo-Connector.md](./Odoo-Connector.md)** - Odoo login and data access
 
 ---
 
@@ -54,7 +55,7 @@ BaseAuthService (Interface)
 Configure the auth provider in `.env` file:
 
 ```env
-# Auth Provider: 'customApi' (= 'simpleJwtLogin', default), 'carik', or 'firebase'
+# Auth Provider: 'customApi' (= 'simpleJwtLogin', default), 'carik', 'firebase', or 'odoo'
 AUTH_PROVIDER="customApi"
 ```
 
@@ -66,6 +67,7 @@ registry `lib/core/auth/auth_providers.dart`:
 | `customApi` (baku), `simpleJwtLogin` | `CustomApiAuthProvider` | WordPress + plugin Simple JWT Login, atau API kustom berformat serupa |
 | `carik` | `CarikAuthProvider` | Backend Carik (dashboard boilerplate), lihat [Carik Provider](#carik-provider) |
 | `firebase` | `FirebaseAuthProvider` | Firebase Auth (mock) |
+| `odoo` | `OdooAuthProvider` | Server Odoo 19/20 (sesi web), lihat [Odoo Provider](#odoo-provider) |
 
 > **Penting:** id dicocokkan persis (camelCase). Id yang tidak dikenal jatuh ke `customApi`
 > dengan peringatan di log debug.
@@ -147,6 +149,24 @@ Hal yang perlu diketahui:
 - **Perangkat.** `device` (nama aplikasi, versi, platform) tampil di Profil → Token API di web,
   tempat user bisa mencabut token tiap perangkat.
 - Verifikasi email dikirim server saat registrasi; kirim ulang dari aplikasi belum tersedia.
+
+### Odoo Provider
+
+Untuk aplikasi yang datanya ada di server Odoo (19 dan 20), memakai sesi web Odoo:
+
+```env
+AUTH_PROVIDER="odoo"
+ODOO_BASE_URL="https://erpindonesia.com"   # origin, tanpa path
+ODOO_DB="nama_database"
+ODOO_VERSION="auto"                        # 19 / 20 / auto
+ENABLE_GOOGLE_LOGIN=false
+```
+
+Login boleh berupa username. Lupa sandi membuka halaman reset milik Odoo di webview. Login
+Google, pendaftaran, dan akun ber-2FA belum didukung.
+
+Panduan lengkap (cara kerja, `OdooClient` untuk modul, modul contoh, versi, pemecahan masalah):
+**[Odoo-Connector.md](./Odoo-Connector.md)**.
 
 ---
 
@@ -577,6 +597,15 @@ USERNAME_DEFAULT=admin@yourdomain.com
 PASSWORD_DEFAULT=admin123
 ```
 
+These values only prefill the login form in debug/profile builds. In release builds
+`AppInfo.usernameDefault` / `AppInfo.passwordDefault` always return an empty string.
+
+Because `.env` is bundled as an asset, build store releases through `make build`
+(or `dart run tool/build_release.dart appbundle --release`). The script removes every
+`USERNAME_DEFAULT` / `PASSWORD_DEFAULT` line, commented ones included, from `.env`
+before `flutter build` and restores the file afterwards, so the credentials never
+ship inside the APK/AAB.
+
 ---
 
 ## Client Implementation
@@ -587,6 +616,8 @@ PASSWORD_DEFAULT=admin123
 |------|-------------|
 | `lib/core/auth/auth_interface.dart` | BaseAuthService abstract class + AuthUser model |
 | `lib/core/auth/auth_providers.dart` | Registry `AUTH_PROVIDER` → provider |
+| `lib/core/auth/odoo_auth_provider.dart` | Auth provider Odoo |
+| `packages/module_interface/lib/src/odoo/` | `OdooClient` dan adapter versi, lihat [Odoo-Connector.md](./Odoo-Connector.md) |
 | `lib/core/auth/custom_api_provider.dart` | Custom API / Simple JWT Login implementation |
 | `lib/core/auth/carik_auth_provider.dart` | Backend Carik (token Bearer `/v1/auth/token`) |
 | `lib/core/auth/firebase_provider.dart` | Firebase Auth implementation |

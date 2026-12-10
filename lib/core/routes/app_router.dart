@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_info.dart';
+import '../l10n/app_localizations.dart';
 import '../services/prefs_service.dart';
 import '../services/remote_config_service.dart';
 import '../../features/splash/splash_screen.dart';
@@ -11,6 +12,7 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
 import '../../features/dashboard/main_dashboard.dart';
+import '../../shared/widgets/web_view_screen.dart';
 import '../../features/settings/setting_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../shared/info/help_screen.dart';
@@ -126,6 +128,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                 } else {
                   context.go(AppRoutes.login);
                 }
+
+                // Update prompt on every start-up path, signed in or not: a forced update
+                // must also stop users who never reach the dashboard. Shown once per
+                // session, so the dashboard's own check does not show it twice.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final navContext = rootNavigatorKey.currentContext;
+                  if (navContext != null && navContext.mounted) {
+                    RemoteConfigService.checkForUpdate(navContext);
+                  }
+                });
               }
             },
           );
@@ -165,9 +177,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        builder: (context, state) => ForgotPasswordScreen(
-          onBackTap: () => context.pop(),
-        ),
+        builder: (context, state) {
+          // Odoo hanya menyediakan reset kata sandi sebagai halaman web.
+          final odooResetUrl = AppInfo.odooResetPasswordUrl;
+          if (odooResetUrl != null) {
+            return WebViewScreen(
+              url: odooResetUrl,
+              title: AppLocalizations.of(context).forgotPassword,
+            );
+          }
+          return ForgotPasswordScreen(onBackTap: () => context.pop());
+        },
       ),
 
       // Main Dashboard
