@@ -265,12 +265,15 @@ bisa diakses user yang login.
 
 ```env
 ENABLE_MODULE_ODOO_CONNECT=true
+MODULE_ODOO_CONNECT_LABEL_VISIBLE=true   # label server, database, versi, level
 ```
 
 Di dashboard muncul kartu **Odoo Connect**. Isinya:
 
-- **Kartu server**: foto dan nama user, login, host server, database, versi Odoo, dan peran
-  (Administrator, Internal user, atau Portal user).
+- **Kartu user**: foto, nama, dan login user. Di bawahnya satu baris label yang bisa digulir ke
+  samping: host server, database, versi Odoo, dan level (Administrator, Internal user, atau
+  Portal user). Baris label ini bisa disembunyikan dengan `MODULE_ODOO_CONNECT_LABEL_VISIBLE=false`
+  (baku `true`).
 - **Apps you can access**: menu utama yang ditampilkan Odoo untuk user itu (`userApps()`), jadi
   sudah disaring menurut hak aksesnya. Tiap aplikasi tampil dengan ikon modulnya, nama, dan nama
   teknis modul. User lain di server yang sama bisa melihat daftar berbeda.

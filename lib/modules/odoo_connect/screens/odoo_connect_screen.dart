@@ -1,6 +1,18 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
+
+/// `MODULE_ODOO_CONNECT_LABEL_VISIBLE`: tampilkan label server, database, versi, dan level di
+/// kartu user. Baku true; hanya nilai `false` yang menyembunyikannya.
+bool get odooConnectLabelVisible {
+  if (!dotenv.isInitialized) return true;
+  final value = (dotenv.env['MODULE_ODOO_CONNECT_LABEL_VISIBLE'] ?? '')
+      .replaceAll(RegExp('["\']'), '')
+      .trim()
+      .toLowerCase();
+  return value != 'false';
+}
 
 /// Server Odoo yang sedang dipakai dan aplikasi Odoo yang bisa diakses user yang login.
 ///
@@ -238,17 +250,22 @@ class _ServerCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _InfoChip(icon: Icons.dns_outlined, label: host),
-                _InfoChip(icon: Icons.storage_outlined, label: s.db),
-                _InfoChip(icon: Icons.verified_outlined, label: 'Odoo ${s.major}'),
-                _InfoChip(icon: Icons.badge_outlined, label: role),
-              ],
-            ),
+            if (odooConnectLabelVisible) ...[
+              const SizedBox(height: 12),
+              // Satu baris; digulir ke samping bila tidak muat.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    _InfoChip(icon: Icons.dns_outlined, label: host),
+                    _InfoChip(icon: Icons.storage_outlined, label: s.db),
+                    _InfoChip(icon: Icons.verified_outlined, label: 'Odoo ${s.major}'),
+                    _InfoChip(icon: Icons.badge_outlined, label: role),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
