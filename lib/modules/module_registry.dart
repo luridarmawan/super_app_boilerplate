@@ -280,14 +280,27 @@ class ModuleRegistry {
   // ============================================
 
   /// Rute layar untuk aplikasi Odoo [odooModule] (nama teknis, mis. `contacts`), dari modul
-  /// aktif yang mendaftarkannya lewat [BaseModule.odooApps]; null bila belum ada modulnya.
-  static String? odooAppRoute(String odooModule) {
-    if (odooModule.isEmpty) return null;
+  /// aktif yang mendaftarkannya lewat [BaseModule.odooApps].
+  ///
+  /// Modul khusus aplikasi itu diutamakan. Bila tidak ada, dipakai modul yang mendaftar `*`
+  /// (viewer generik), dengan `{menuId}` di rutenya diganti [menuId]. Null bila tidak ada.
+  static String? odooAppRoute(String odooModule, {int? menuId}) {
+    String? fallback;
     for (final module in activeModules) {
-      final route = module.odooApps[odooModule];
-      if (route != null && route.isNotEmpty) return route;
+      final apps = module.odooApps;
+      final route = odooModule.isEmpty ? null : apps[odooModule];
+      if (route != null && route.isNotEmpty) return route.replaceAll('{menuId}', '${menuId ?? ''}');
+      fallback ??= apps['*'];
     }
-    return null;
+    if (fallback == null || fallback.isEmpty) return null;
+    if (fallback.contains('{menuId}') && menuId == null) return null;
+    return fallback.replaceAll('{menuId}', '${menuId ?? ''}');
+  }
+
+  /// True bila [odooModule] ditangani modul khusus, bukan viewer generik.
+  static bool hasDedicatedOdooApp(String odooModule) {
+    if (odooModule.isEmpty) return false;
+    return activeModules.any((module) => (module.odooApps[odooModule] ?? '').isNotEmpty);
   }
 
   /// Get all quick actions from active modules

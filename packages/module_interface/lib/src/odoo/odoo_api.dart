@@ -67,6 +67,16 @@ abstract class OdooApi {
   /// Pemanggilan pada `ir.ui.menu` untuk memuat menu yang tampil bagi user.
   ({String method, List<dynamic> args}) get menuLoad => (method: 'load_menus', args: [false]);
 
+  /// Memuat definisi sebuah action dari id-nya.
+  String get actionLoadPath => '/web/action/load';
+
+  /// Method model untuk mengambil definisi tampilan (XML + metadata kolom).
+  String get viewsMethod => 'get_views';
+
+  /// Method model untuk membaca record menurut "specification" (kolom dan sub-kolom relasi).
+  String get specSearchReadMethod => 'web_search_read';
+  String get specReadMethod => 'web_read';
+
   /// Path gambar sebuah record, mis. foto user. Butuh kredensial sesi saat diunduh.
   String imagePath(String model, int id, String field) => '/web/image/$model/$id/$field';
 }
