@@ -199,15 +199,11 @@ Cookie management dapat diaktifkan melalui environment variable:
 AUTH_USE_COOKIE=true
 ```
 
-> ⚠️ **Diketahui tidak konsisten.** `AppInfo.authUseCookie`
-> (`lib/core/constants/app_info.dart:259`) saat ini membandingkan dengan string `'false'`:
-> ```dart
-> static bool get authUseCookie => dotenv.env['AUTH_USE_COOKIE']?.toLowerCase() == 'false';
-> ```
-> Akibatnya `AUTH_USE_COOKIE=true` justru **mematikan** cookie interceptor, dan `=false`
-> mengaktifkannya — kebalikan dari yang dijelaskan di bawah. Konfigurasi produksi saat ini
-> (`AUTH_USE_COOKIE=true`) berarti cookie management **tidak aktif**. Perbaikannya perlu
-> keputusan produk lebih dulu; lihat backlog di [`BRIEF.md`](../BRIEF.md).
+> ℹ️ **Perubahan perilaku (2026-12-11).** Sebelumnya `AppInfo.authUseCookie` keliru
+> membandingkan dengan string `'false'`, sehingga `AUTH_USE_COOKIE=true` justru **mematikan**
+> cookie interceptor. Sekarang sudah diperbaiki menjadi `== 'true'`. Aplikasi yang `.env`-nya
+> berisi `AUTH_USE_COOKIE=true` dan selama ini berjalan **tanpa** cookie akan mulai memakai
+> cookie setelah update; set `AUTH_USE_COOKIE=false` bila ingin mempertahankan perilaku lama.
 
 Ketika diaktifkan:
 - Cookies akan otomatis disimpan saat server mengirim `Set-Cookie` header
