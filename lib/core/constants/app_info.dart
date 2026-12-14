@@ -278,7 +278,7 @@ class AppInfo {
 
   /// Enable/disable cookie-based authentication
   /// When true, cookies will be stored and sent automatically with API requests
-  static bool get authUseCookie => dotenv.env['AUTH_USE_COOKIE']?.toLowerCase() == 'false';
+  static bool get authUseCookie => dotenv.env['AUTH_USE_COOKIE']?.toLowerCase() == 'true';
 
   // ============================================
   // NOTIFICATION CONFIGURATION

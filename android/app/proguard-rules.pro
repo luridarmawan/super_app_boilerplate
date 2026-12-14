@@ -26,6 +26,21 @@
     native <methods>;
 }
 
+# Plugin berbasis JNI (shared_preferences_android >= 2.5, path_provider_android, package:jni)
+# memanggil kode Kotlin dari Dart lewat nama class & signature method apa adanya.
+# Tanpa aturan ini R8 mengganti nama class Kotlin stdlib (mis. Continuation -> jg), sehingga
+# lookup JNI gagal dengan NoSuchMethodError, SharedPreferences tidak pernah siap, dan
+# aplikasi release berhenti di splash sebelum runApp().
+-keep class kotlin.Unit { *; }
+-keep class kotlin.Result { *; }
+-keep class kotlin.Result$* { *; }
+-keep class kotlin.coroutines.Continuation { *; }
+-keep class kotlin.coroutines.CoroutineContext { *; }
+-keep class kotlin.coroutines.CoroutineContext$* { *; }
+-keep class kotlin.coroutines.intrinsics.** { *; }
+-keep class kotlin.jvm.internal.DefaultConstructorMarker { *; }
+-keep class kotlin.enums.EnumEntries { *; }
+
 # Geolocator
 -keep class com.baseflow.geolocator.** { *; }
 

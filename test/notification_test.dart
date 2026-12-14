@@ -1,5 +1,6 @@
 // flutter test test/notification_test.dart
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:super_app/core/notification/notification.dart';
@@ -10,6 +11,10 @@ void main() {
     late MockNotificationService mockService;
 
     setUp(() {
+      // AppInfo membaca dotenv; tanpa ini provider melempar NotInitializedError.
+      dotenv.testLoad(
+        fileInput: 'ENABLE_NOTIFICATION=true\nNOTIFICATION_PROVIDER=mock\n',
+      );
       container = ProviderContainer();
       mockService = container.read(notificationServiceProvider) as MockNotificationService;
     });
