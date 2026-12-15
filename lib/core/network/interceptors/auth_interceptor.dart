@@ -8,13 +8,17 @@ import '../api_config.dart';
 /// Automatically adds authentication headers to all requests
 /// Handles token refresh and 401 responses
 class AuthInterceptor extends Interceptor {
+  static const String _retriedExtraKey = '_authRetried';
+
   final Ref? ref;
+  final Dio? dio;
   final Future<String?> Function()? getToken;
   final Future<String?> Function()? refreshToken;
   final VoidCallback? onUnauthorized;
 
   AuthInterceptor({
     this.ref,
+    this.dio,
     this.getToken,
     this.refreshToken,
     this.onUnauthorized,
@@ -30,19 +34,20 @@ class AuthInterceptor extends Interceptor {
       return handler.next(options);
     }
 
-    // Get the current token
-    String? token;
-    if (getToken != null) {
-      token = await getToken!();
+    // Preserve explicit Authorization header on retried requests; otherwise load current token.
+    final hasAuthHeader = options.headers['Authorization'] != null &&
+        options.headers['Authorization'].toString().isNotEmpty;
+    if (!hasAuthHeader && getToken != null) {
+      final token = await getToken!();
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
     }
 
-    // Add authorization header if token exists
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
-    }
-
-    // Add default headers from config
-    options.headers.addAll(ApiConfig.defaultHeaders);
+    // Add default headers without clobbering explicit per-request headers (e.g. multipart Content-Type).
+    ApiConfig.defaultHeaders.forEach((key, value) {
+      options.headers.putIfAbsent(key, () => value);
+    });
 
     handler.next(options);
   }
@@ -52,24 +57,47 @@ class AuthInterceptor extends Interceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    // Handle 401 Unauthorized
-    if (err.response?.statusCode == 401) {
-      // Try to refresh token
-      if (refreshToken != null) {
+    final options = err.requestOptions;
+    final skipAuth = options.extra['skipAuth'] == true;
+    final alreadyRetried = options.extra[_retriedExtraKey] == true;
+
+    // Handle 401 Unauthorized (only once per request, and never for skipAuth calls)
+    if (err.response?.statusCode == 401 && !skipAuth) {
+      if (!alreadyRetried && refreshToken != null) {
         try {
           final newToken = await refreshToken!();
           if (newToken != null && newToken.isNotEmpty) {
-            // Retry the original request with new token
-            final options = err.requestOptions;
-            options.headers['Authorization'] = 'Bearer $newToken';
+            final retryOptions = options.copyWith(
+              headers: Map<String, dynamic>.from(options.headers)
+                ..['Authorization'] = 'Bearer $newToken',
+              extra: Map<String, dynamic>.from(options.extra)
+                ..[_retriedExtraKey] = true,
+            );
 
-            // Create a new Dio instance for retry to avoid interceptor loop
-            final dio = Dio();
-            final response = await dio.fetch(options);
+            // Reuse the configured Dio instance when available so baseUrl, timeouts,
+            // and cookie interceptors are preserved; the _retriedExtraKey flag prevents loops.
+            final retryClient = dio ??
+                Dio(
+                  BaseOptions(
+                    baseUrl: options.baseUrl,
+                    connectTimeout: options.connectTimeout,
+                    receiveTimeout: options.receiveTimeout,
+                    sendTimeout: options.sendTimeout,
+                    validateStatus: options.validateStatus,
+                  ),
+                );
+            final response = await retryClient.fetch(retryOptions);
             return handler.resolve(response);
           }
+        } on DioException catch (retryErr) {
+          // If we used the fallback Dio (without this interceptor), notify unauthorized here.
+          // When reusing `dio`, the inner onError already invoked onUnauthorized once.
+          if (dio == null && retryErr.response?.statusCode == 401) {
+            onUnauthorized?.call();
+          }
+          return handler.next(retryErr);
         } catch (_) {
-          // Token refresh failed, proceed with error
+          // Token refresh failed; fall through to onUnauthorized.
         }
       }
 

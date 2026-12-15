@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:module_interface/module_interface.dart' show sessionUserIdProvider;
@@ -7,6 +8,7 @@ import '../auth/auth_interface.dart';
 import '../auth/auth_providers.dart';
 import '../constants/app_info.dart';
 import '../services/prefs_service.dart';
+import '../../modules/module_registry.dart';
 
 /// Keys untuk SharedPreferences
 class _PrefsKeys {
@@ -173,21 +175,38 @@ final authServiceProvider = Provider<BaseAuthService>((ref) {
 /// Auth State Notifier untuk mengelola state user secara reactive
 class AuthStateNotifier extends StateNotifier<AuthUser?> {
   final BaseAuthService _authService;
+  late final StreamSubscription<AuthUser?> _authSubscription;
 
-  AuthStateNotifier(this._authService) : super(null) {
-    // Listen to auth state changes and update state
-    _authService.authStateChanges.listen((user) {
+  AuthStateNotifier(this._authService) : super(_authService.currentUser) {
+    // Listen to auth state changes, update state, and dispatch module lifecycle hooks.
+    _authSubscription = _authService.authStateChanges.listen((user) {
+      final previous = state;
       state = user;
+
+      final wasLoggedIn = previous != null && previous.isNotEmpty;
+      final isNowLoggedIn = user != null && user.isNotEmpty;
+
+      if (wasLoggedIn && !isNowLoggedIn) {
+        unawaited(ModuleRegistry.notifyUserLogout());
+      } else if (!wasLoggedIn && isNowLoggedIn) {
+        unawaited(ModuleRegistry.notifyUserLogin());
+      } else if (wasLoggedIn && isNowLoggedIn && previous.uid != user.uid) {
+        unawaited(
+          ModuleRegistry.notifyUserLogout().then((_) => ModuleRegistry.notifyUserLogin()),
+        );
+      }
     });
-    // Initialize with current user if any
-    if (_authService.currentUser != null) {
-      state = _authService.currentUser;
-    }
   }
 
   /// Force refresh dari currentUser
   void refreshUser() {
     state = _authService.currentUser;
+  }
+
+  @override
+  void dispose() {
+    _authSubscription.cancel();
+    super.dispose();
   }
 }
 

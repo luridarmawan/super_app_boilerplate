@@ -36,7 +36,8 @@ class PrefsService {
   // ============================================
   
   static const String isLoggedInKey = 'app_is_logged_in';
-  static const String userDataKey = 'app_user_data';
+  static const String userDataKey = 'app_saved_user';
+  static const String _legacyUserDataKey = 'app_user_data';
   
   // ============================================
   // AUTH METHODS
@@ -66,6 +67,7 @@ class PrefsService {
   Future<void> clearAuthData() async {
     await prefs.remove(isLoggedInKey);
     await prefs.remove(userDataKey);
+    await prefs.remove(_legacyUserDataKey);
   }
 
   // ============================================
@@ -132,9 +134,4 @@ class PrefsService {
 /// Provider for PrefsService
 final prefsServiceProvider = Provider<PrefsService>((ref) {
   return PrefsService.instance;
-});
-
-/// Provider for checking if user is logged in (sync, no Future)
-final isLoggedInProvider = Provider<bool>((ref) {
-  return ref.watch(prefsServiceProvider).isLoggedIn;
 });

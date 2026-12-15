@@ -93,6 +93,7 @@ class ModuleRegistry {
   /// Check if a module is enabled via .env feature flag
   /// Looks for: ENABLE_MODULE_{NAME} = true
   static bool isModuleEnabled(String moduleName) {
+    if (!dotenv.isInitialized) return false;
     final envKey = 'ENABLE_MODULE_${moduleName.toUpperCase()}';
     final value = dotenv.env[envKey]?.toLowerCase();
     return value == 'true' || value == '1' || value == 'yes';
@@ -121,17 +122,19 @@ class ModuleRegistry {
     // Sort by dependencies (topological sort)
     final sorted = _sortByDependencies(active);
 
-    // Validate all modules first
+    // Validate all modules first; skip modules that fail validation
+    final validModules = <BaseModule>[];
     for (final module in sorted) {
       final error = module.validate();
       if (error != null) {
-        debugPrint('❌ Module "${module.name}" validation failed: $error');
+        debugPrint('❌ Module "${module.name}" validation failed: $error (skipping initialization)');
         continue;
       }
+      validModules.add(module);
     }
 
-    // Initialize in order
-    for (final module in sorted) {
+    // Initialize valid modules in dependency order
+    for (final module in validModules) {
       try {
         await module.initialize();
         debugPrint('✅ Initialized: ${module.name}');

@@ -76,7 +76,10 @@ void main() async {
 
   runApp(
     ProviderScope(
-      overrides: [moduleSessionOverride],
+      overrides: [
+        moduleSessionOverride,
+        ...ModuleRegistry.allProviderOverrides,
+      ],
       child: const SuperApp(),
     ),
   );

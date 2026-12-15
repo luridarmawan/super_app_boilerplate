@@ -493,22 +493,158 @@ class CustomApiAuthProvider implements BaseAuthService {
     String? displayName,
   }) async {
     try {
-      // TODO: Implementasi dengan HTTP client
-      await Future.delayed(const Duration(seconds: 1));
+      final registerUrl = AppInfo.authRegisterUrl.trim();
+      final uri = Uri.tryParse(registerUrl);
+      if (registerUrl.isEmpty ||
+          uri == null ||
+          !(uri.isScheme('http') || uri.isScheme('https'))) {
+        _log('[AUTH-REG] ERROR: AUTH_REGISTER_URL is not configured');
+        return AuthResult.failure(
+          'URL registrasi belum dikonfigurasi (AUTH_REGISTER_URL)',
+        );
+      }
 
-      _currentUser = AuthUser(
-        uid: 'api_user_${DateTime.now().millisecondsSinceEpoch}',
-        email: email,
-        displayName: displayName ?? email.split('@').first,
-        isEmailVerified: false,
+      final trimmedEmail = email.trim();
+      final resolvedName = (displayName != null && displayName.trim().isNotEmpty)
+          ? displayName.trim()
+          : trimmedEmail.split('@').first;
+
+      final payload = <String, dynamic>{
+        AppInfo.authUsernameFieldName: trimmedEmail,
+        'email': trimmedEmail,
+        AppInfo.authPasswordFieldName: password,
+        'password': password,
+        'name': resolvedName,
+        'display_name': resolvedName,
+        'user_login': trimmedEmail.split('@').first,
+        if (AppInfo.authKey.isNotEmpty) 'AUTH_CODE': AppInfo.authKey,
+      };
+
+      _log('[AUTH-REG] POST $registerUrl (keys: ${payload.keys.toList()})');
+
+      final dio = Dio();
+      final response = await dio.post(
+        registerUrl,
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...?headers,
+          },
+          contentType: 'application/json',
+          validateStatus: (status) => status != null && status < 500,
+        ),
+        data: payload,
       );
 
-      // Simpan user setelah registrasi berhasil
-      await _saveUser(_currentUser!);
+      _log('[AUTH-REG] Response status: ${response.statusCode}');
 
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final data = response.data;
+        String errorMessage = 'Registrasi gagal (${response.statusCode})';
+        if (data is Map<String, dynamic>) {
+          errorMessage = data['message']?.toString() ??
+              data['msg']?.toString() ??
+              data['error']?.toString() ??
+              (data['data'] is Map ? data['data']['message']?.toString() : null) ??
+              errorMessage;
+        }
+        return AuthResult.failure(errorMessage);
+      }
+
+      if (response.data is! Map<String, dynamic>) {
+        return AuthResult.failure('Format respons server tidak valid');
+      }
+
+      final responseData = response.data as Map<String, dynamic>;
+      if (responseData['success'] == false ||
+          (responseData.containsKey('code') &&
+              responseData['code'] != 0 &&
+              responseData['code'] != 200 &&
+              responseData['code'] != 201)) {
+        final errorMessage = responseData['message']?.toString() ??
+            responseData['msg']?.toString() ??
+            (responseData['data'] is Map
+                ? responseData['data']['message']?.toString()
+                : null) ??
+            'Registrasi gagal';
+        return AuthResult.failure(errorMessage);
+      }
+
+      final nestedData = responseData['data'] is Map<String, dynamic>
+          ? responseData['data'] as Map<String, dynamic>
+          : null;
+      final userData = responseData['user'] is Map<String, dynamic>
+          ? responseData['user'] as Map<String, dynamic>
+          : (nestedData?['user'] is Map<String, dynamic>
+              ? nestedData!['user'] as Map<String, dynamic>
+              : nestedData ?? responseData);
+
+      final jwt = responseData['jwt']?.toString() ??
+          responseData['token']?.toString() ??
+          responseData['access_token']?.toString() ??
+          nestedData?['jwt']?.toString() ??
+          nestedData?['token']?.toString() ??
+          nestedData?['access_token']?.toString();
+
+      // If registration succeeded without returning a JWT and login URL is configured,
+      // sign in automatically to obtain an authenticated session.
+      if ((jwt == null || jwt.isEmpty) && AppInfo.authLoginUrl.isNotEmpty) {
+        return await signInWithEmailAndPassword(
+          email: trimmedEmail,
+          password: password,
+        );
+      }
+
+      _currentUser = AuthUser(
+        uid: userData['id']?.toString() ??
+            userData['uid']?.toString() ??
+            responseData['id']?.toString() ??
+            'user_${DateTime.now().millisecondsSinceEpoch}',
+        email: userData['email']?.toString() ?? trimmedEmail,
+        displayName: userData['name']?.toString() ??
+            userData['display_name']?.toString() ??
+            resolvedName,
+        photoUrl: userData['photo_url']?.toString() ??
+            userData['avatar']?.toString() ??
+            userData['picture']?.toString(),
+        isEmailVerified: userData['email_verified'] == true ||
+            userData['is_verified'] == true,
+        isGoogleLogin: false,
+        jwt: jwt,
+      );
+
+      if (_isWordPressApi(registerUrl) && _currentUser!.jwt != null) {
+        await _fetchWordPressUserProfile(_currentUser!.jwt!);
+      }
+
+      await _saveUser(_currentUser!);
       _authStateController.add(_currentUser);
       return AuthResult.success(_currentUser!);
+    } on DioException catch (e) {
+      _log('[AUTH-REG] DIO ERROR: ${e.type} (status: ${e.response?.statusCode})');
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        return AuthResult.failure('Koneksi timeout. Silakan coba lagi.');
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        return AuthResult.failure(
+          'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        );
+      }
+      final data = e.response?.data;
+      if (data is Map<String, dynamic>) {
+        final msg = data['message']?.toString() ??
+            data['msg']?.toString() ??
+            data['error']?.toString();
+        if (msg != null && msg.isNotEmpty) {
+          return AuthResult.failure(msg);
+        }
+      }
+      return AuthResult.failure('Registrasi gagal: ${e.message}');
     } catch (e) {
+      _log('[AUTH-REG] ERROR: ${e.runtimeType}');
       return AuthResult.failure('Registrasi gagal: ${e.toString()}');
     }
   }
