@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:module_interface/module_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -110,6 +111,7 @@ void main() {
   setUp(() async {
     dotenv.testLoad(fileInput: 'APP_NAME=Test App\n');
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     server = _FakeOdoo();
     await start();
   });
@@ -135,10 +137,13 @@ void main() {
     final kwargs = server.params(_usersRead)['kwargs'] as Map<String, dynamic>;
     expect((kwargs['context'] as Map)['lang'], 'id_ID');
 
-    // Disimpan di kunci yang dibaca TokenRefreshService dan modul.
+    // Profil disimpan tanpa JWT di SharedPreferences; token & sesi Odoo disimpan di SecureSessionStore.
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString('app_saved_user')!) as Map<String, dynamic>;
-    expect(saved['jwt'], 'sid-1');
+    expect(saved['jwt'], isNull);
+    expect(await SecureSessionStore.instance.readAuthToken(), 'sid-1');
+    expect(prefs.getString('odoo_session'), isNull);
+    expect(await SecureSessionStore.instance.readOdooSession(), isNotNull);
   });
 
   test('wrong password, 2FA and an unknown database are refused clearly', () async {
@@ -266,6 +271,8 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('app_is_logged_in'), isFalse);
     expect(prefs.getString('odoo_session'), isNull);
+    expect(await SecureSessionStore.instance.readOdooSession(), isNull);
+    expect(await SecureSessionStore.instance.readAuthToken(), isNull);
   });
 
   test('refresh validates the session through TokenRefreshService', () async {

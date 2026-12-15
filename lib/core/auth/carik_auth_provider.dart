@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -487,7 +488,9 @@ class CarikAuthProvider implements BaseAuthService {
       if (!(prefs.getBool(_isLoggedInKey) ?? false)) return;
       final json = prefs.getString(_savedUserKey);
       if (json == null || json.isEmpty) return;
-      _currentUser = AuthUser.fromJson(jsonDecode(json) as Map<String, dynamic>);
+      final saved = AuthUser.fromJson(jsonDecode(json) as Map<String, dynamic>);
+      final token = await SecureSessionStore.instance.readAuthToken();
+      _currentUser = saved.copyWith(jwt: token);
       _authStateController.add(_currentUser);
     } catch (e) {
       debugPrint('[CARIK-AUTH] load saved user failed: $e');
@@ -496,13 +499,16 @@ class CarikAuthProvider implements BaseAuthService {
 
   Future<void> _saveUser(AuthUser user) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_savedUserKey, jsonEncode(user.toJson()));
+    final safeUserJson = SecureSessionStore.instance.stripTokenFromUserJson(user.toJson());
+    await prefs.setString(_savedUserKey, jsonEncode(safeUserJson));
+    await SecureSessionStore.instance.writeAuthToken(user.jwt);
     await prefs.setBool(_isLoggedInKey, true);
   }
 
   Future<void> _clearSavedUser() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_savedUserKey);
+    await SecureSessionStore.instance.deleteAuthToken();
     await prefs.setBool(_isLoggedInKey, false);
   }
 }

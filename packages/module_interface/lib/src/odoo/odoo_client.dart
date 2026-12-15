@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../secure_session_store.dart';
 import '../token_refresh_service.dart';
 import 'odoo_api.dart';
 import 'odoo_exception.dart';
@@ -121,7 +122,6 @@ class OdooClient {
   /// Ganti instance bersama (untuk pengujian atau konfigurasi kustom).
   static set instance(OdooClient client) => _instance = client;
 
-  static const String _storageKey = 'odoo_session';
   static const String _serverKey = 'odoo_server';
   static const String _versionInfoPath = '/web/webclient/version_info';
 
@@ -916,11 +916,10 @@ class OdooClient {
     _session = session;
     if (session != null) _api = OdooVersions.forMajor(session.major);
     try {
-      final prefs = await SharedPreferences.getInstance();
       if (session == null) {
-        await prefs.remove(_storageKey);
+        await SecureSessionStore.instance.deleteOdooSession();
       } else {
-        await prefs.setString(_storageKey, jsonEncode(session.toJson()));
+        await SecureSessionStore.instance.writeOdooSession(jsonEncode(session.toJson()));
       }
     } catch (e) {
       debugPrint('[ODOO] persist session failed: $e');
@@ -943,14 +942,14 @@ class OdooClient {
           }
         }
       }
-      final raw = prefs.getString(_storageKey);
+      final raw = await SecureSessionStore.instance.readOdooSession();
       if (raw == null || raw.isEmpty) return;
       final saved = OdooSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       // Tanpa pilihan server, sesi milik server lain (ODOO_BASE_URL diganti) tidak dipakai.
       if (saved == null ||
           saved.baseUrl.isEmpty ||
           (!_customServer && _baseUrl.isNotEmpty && saved.baseUrl != _baseUrl)) {
-        await prefs.remove(_storageKey);
+        await SecureSessionStore.instance.deleteOdooSession();
         return;
       }
       _session = saved;

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:module_interface/module_interface.dart' as modules;
 import 'package:super_app/core/auth/auth_interface.dart';
 import 'package:super_app/core/auth/token_refresh_service.dart' as core;
@@ -32,6 +34,13 @@ class _FakeAuth implements BaseAuthService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
   test('sessionUserIdProvider follows sign-in, sign-out and switching accounts', () async {
     final auth = _FakeAuth();
     final container = ProviderContainer(

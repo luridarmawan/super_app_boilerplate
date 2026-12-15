@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +52,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 Future<void> _open(WidgetTester tester, {Widget? app}) async {
   SharedPreferences.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({});
   OdooImage.clearCache();
   final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = _Odoo();
   final client = OdooClient(dio: dio, baseUrl: 'https://erp.example.id', database: 'erp', version: '19');
@@ -134,6 +136,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     OdooImage.clearCache();
     final server = _Odoo();
     final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = server;

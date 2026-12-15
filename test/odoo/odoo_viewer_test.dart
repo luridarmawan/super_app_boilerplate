@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -156,6 +157,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(bottom: 48);
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     OdooImage.clearCache();
     final server = _Odoo();
     final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = server;

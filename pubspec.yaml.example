@@ -63,6 +63,7 @@ dependencies:
 
   # Local Storage
   shared_preferences: ^2.3.4
+  flutter_secure_storage: ^11.2.0
 
   # Network
   dio: ^5.4.0

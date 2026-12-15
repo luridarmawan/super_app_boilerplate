@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart'
-    show OdooClient, OdooException, OdooImage, OdooSession;
+    show OdooClient, OdooException, OdooImage, OdooSession, SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../routes/app_router.dart';
@@ -306,13 +306,16 @@ class OdooAuthProvider implements BaseAuthService {
 
   Future<void> _saveUser(AuthUser user) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_savedUserKey, jsonEncode(user.toJson()));
+    final safeUserJson = SecureSessionStore.instance.stripTokenFromUserJson(user.toJson());
+    await prefs.setString(_savedUserKey, jsonEncode(safeUserJson));
+    await SecureSessionStore.instance.writeAuthToken(user.jwt);
     await prefs.setBool(_isLoggedInKey, true);
   }
 
   Future<void> _clearSavedUser() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_savedUserKey);
+    await SecureSessionStore.instance.deleteAuthToken();
     await prefs.setBool(_isLoggedInKey, false);
   }
 }

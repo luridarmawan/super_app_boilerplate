@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'secure_session_store.dart';
 
 /// Singleton service untuk refresh JWT token
 /// Bisa diakses dari mana saja (main app, modules, dll)
@@ -254,35 +253,16 @@ class TokenRefreshService {
     return false;
   }
 
-  /// Get stored JWT from SharedPreferences
+  /// Get stored JWT from encrypted secure storage (with automatic legacy migration)
   Future<String?> _getStoredJwt() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedUserJson = prefs.getString('app_saved_user');
-
-      if (savedUserJson != null && savedUserJson.isNotEmpty) {
-        final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
-        return userMap['jwt'] as String?;
-      }
-      return null;
-    } catch (e) {
-      _log('[TOKEN-REFRESH] Error getting stored JWT: ${e.runtimeType}');
-      return null;
-    }
+    return SecureSessionStore.instance.readAuthToken();
   }
 
-  /// Update stored JWT token in SharedPreferences
+  /// Update stored JWT token in encrypted secure storage
   Future<void> _updateStoredToken(String newJwt) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedUserJson = prefs.getString('app_saved_user');
-
-      if (savedUserJson != null && savedUserJson.isNotEmpty) {
-        final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
-        userMap['jwt'] = newJwt;
-        await prefs.setString('app_saved_user', jsonEncode(userMap));
-        _log('[TOKEN-REFRESH] Stored token updated in SharedPreferences');
-      }
+      await SecureSessionStore.instance.writeAuthToken(newJwt);
+      _log('[TOKEN-REFRESH] Stored token updated in SecureSessionStore');
     } catch (e) {
       _log('[TOKEN-REFRESH] Error updating stored token: ${e.runtimeType}');
     }

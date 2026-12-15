@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Singleton service for SharedPreferences to avoid multiple instance creation.
@@ -68,6 +69,8 @@ class PrefsService {
     await prefs.remove(isLoggedInKey);
     await prefs.remove(userDataKey);
     await prefs.remove(_legacyUserDataKey);
+    await SecureSessionStore.instance.deleteAuthToken();
+    await SecureSessionStore.instance.deleteOdooSession();
   }
 
   // ============================================

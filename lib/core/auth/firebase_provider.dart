@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_interface.dart';
 import '../constants/app_info.dart';
@@ -73,7 +74,8 @@ class FirebaseAuthProvider implements BaseAuthService {
         final savedUserJson = prefs.getString(_savedUserKey);
         if (savedUserJson != null && savedUserJson.isNotEmpty) {
           final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
-          _currentUser = AuthUser.fromJson(userMap);
+          final token = await SecureSessionStore.instance.readAuthToken();
+          _currentUser = AuthUser.fromJson(userMap).copyWith(jwt: token);
           _authStateController.add(_currentUser);
           debugPrint('[AUTH] Loaded saved user: ${_currentUser?.email}');
         }
@@ -83,11 +85,13 @@ class FirebaseAuthProvider implements BaseAuthService {
     }
   }
 
-  /// Menyimpan user ke SharedPreferences setelah login berhasil
+  /// Menyimpan user ke SharedPreferences (tanpa JWT) dan JWT ke SecureSessionStore
   Future<void> _saveUser(AuthUser user) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_savedUserKey, jsonEncode(user.toJson()));
+      final safeUserJson = SecureSessionStore.instance.stripTokenFromUserJson(user.toJson());
+      await prefs.setString(_savedUserKey, jsonEncode(safeUserJson));
+      await SecureSessionStore.instance.writeAuthToken(user.jwt);
       await prefs.setBool(_isLoggedInKey, true);
       debugPrint('[AUTH] User saved: ${user.email}');
     } catch (e) {
@@ -95,11 +99,12 @@ class FirebaseAuthProvider implements BaseAuthService {
     }
   }
 
-  /// Menghapus user yang tersimpan dari SharedPreferences saat logout
+  /// Menghapus user yang tersimpan dari SharedPreferences dan SecureSessionStore saat logout
   Future<void> _clearSavedUser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_savedUserKey);
+      await SecureSessionStore.instance.deleteAuthToken();
       await prefs.setBool(_isLoggedInKey, false);
       debugPrint('[AUTH] Saved user cleared');
     } catch (e) {
