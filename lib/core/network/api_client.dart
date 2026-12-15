@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/token_refresh_service.dart';
+import '../config/app_config.dart';
 import '../constants/app_info.dart';
 import 'api_config.dart';
 import 'cookie/cookie_manager.dart';
@@ -14,15 +16,21 @@ import 'interceptors/error_interceptor.dart';
 class ApiClient {
   late final Dio _dio;
   final TokenStorage _tokenStorage;
+  final Future<String?> Function()? _getAccessToken;
+  final Future<String?> Function()? _refreshAccessToken;
 
   Dio get dio => _dio;
 
   ApiClient({
     String? baseUrl,
     TokenStorage? tokenStorage,
+    Future<String?> Function()? getAccessToken,
+    Future<String?> Function()? refreshAccessToken,
     List<Interceptor>? additionalInterceptors,
     void Function()? onUnauthorized,
-  }) : _tokenStorage = tokenStorage ?? InMemoryTokenStorage() {
+  })  : _tokenStorage = tokenStorage ?? InMemoryTokenStorage(),
+        _getAccessToken = getAccessToken,
+        _refreshAccessToken = refreshAccessToken {
     _dio = _createDio(
       baseUrl: baseUrl,
       onUnauthorized: onUnauthorized,
@@ -34,6 +42,14 @@ class ApiClient {
         _dio.interceptors.add(interceptor);
       }
     }
+  }
+
+  Future<String?> _resolveAccessToken() async {
+    final stored = await _tokenStorage.getAccessToken();
+    if (stored != null && stored.isNotEmpty) {
+      return stored;
+    }
+    return _getAccessToken?.call();
   }
 
   Dio _createDio({
@@ -48,7 +64,10 @@ class ApiClient {
         sendTimeout: Duration(milliseconds: ApiConfig.sendTimeout),
         headers: ApiConfig.defaultHeaders,
         responseType: ResponseType.json,
-        validateStatus: (status) => status != null && status < 500,
+        // Keep 4xx (e.g. 400/403/404) readable by BaseRepository, but reject 401
+        // so AuthInterceptor.onError can refresh tokens and retry.
+        validateStatus: (status) =>
+            status != null && status < 500 && status != 401,
       ),
     );
 
@@ -70,8 +89,9 @@ class ApiClient {
     // 4. Auth interceptor
     dio.interceptors.add(
       AuthInterceptor(
-        getToken: _tokenStorage.getAccessToken,
-        refreshToken: _tokenStorage.getRefreshToken,
+        dio: dio,
+        getToken: _resolveAccessToken,
+        refreshToken: _refreshAccessToken,
         onUnauthorized: onUnauthorized,
       ),
     );
@@ -130,15 +150,18 @@ class ApiClient {
 }
 
 /// API Client Provider
-/// Provides a singleton instance of ApiClient through Riverpod
+/// Provides a singleton instance of ApiClient through Riverpod, wired to
+/// [authServiceProvider] for access tokens/refresh and [TokenRefreshService] for auto-logout.
 final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient(
     baseUrl: EnvironmentConfig.current.baseUrl,
+    getAccessToken: () async => ref.read(authServiceProvider).accessToken,
+    refreshAccessToken: () => ref.read(authServiceProvider).refreshAccessToken(),
     onUnauthorized: () {
-      // Handle unauthorized - auto-logout and navigate to login
-      debugPrint('[ApiClient] 401 Unauthorized detected - triggering auto-logout');
-      // TokenRefreshService will handle the actual logout via onAuthExpired callback
-      // This is a fallback for core API calls that go through ApiClient
+      if (kDebugMode) {
+        debugPrint('[ApiClient] 401 Unauthorized after refresh - expiring session');
+      }
+      TokenRefreshService.instance.expireSession();
     },
   );
 });

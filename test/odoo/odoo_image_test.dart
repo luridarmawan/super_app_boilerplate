@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:module_interface/module_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +31,7 @@ final _png = base64Decode(
 
 Future<OdooClient> _client(_Files files) async {
   SharedPreferences.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({});
   final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = files;
   final client = OdooClient(dio: dio, baseUrl: 'https://erp.example.id', database: 'erp', version: '19');
   await client.adoptSession(

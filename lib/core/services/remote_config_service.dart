@@ -23,6 +23,26 @@ class RemoteConfigService {
   static bool _useCustom = false;
   static bool _updateDialogShown = false;
 
+  @visibleForTesting
+  static void setTestCustomConfig({
+    Map<String, dynamic> params = const {},
+    Map<String, dynamic> versionInfo = const {},
+  }) {
+    _useCustom = true;
+    _customConfig = Map<String, dynamic>.from(params);
+    _versionInfo = Map<String, dynamic>.from(versionInfo);
+    _updateDialogShown = false;
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _instance = null;
+    _useCustom = false;
+    _customConfig = {};
+    _versionInfo = {};
+    _updateDialogShown = false;
+  }
+
   /// Default values untuk semua parameter Remote Config.
   /// Digunakan saat offline atau sebelum fetch pertama berhasil.
   static const Map<String, dynamic> _defaults = {

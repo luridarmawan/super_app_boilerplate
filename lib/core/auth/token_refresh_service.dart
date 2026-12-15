@@ -24,7 +24,8 @@ extension TokenRefreshStoredUser on TokenRefreshService {
 
       if (savedUserJson != null && savedUserJson.isNotEmpty) {
         final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
-        return AuthUser.fromJson(userMap);
+        final token = await SecureSessionStore.instance.readAuthToken();
+        return AuthUser.fromJson(userMap).copyWith(jwt: token);
       }
       return null;
     } catch (e) {

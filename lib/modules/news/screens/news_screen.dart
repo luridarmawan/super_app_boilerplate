@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/network/repository/article_repository.dart';
 import '../../../features/dashboard/widgets/article_list.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 /// Main screen for the News module
 /// Displays a hero banner with cover story and a list of latest news
@@ -71,8 +72,8 @@ class NewsScreen extends ConsumerWidget {
             ),
 
             // Bottom Spacing
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 100),
+            SliverToBoxAdapter(
+              child: SizedBox(height: 32 + systemNavBarHeight(context)),
             ),
           ],
         ),

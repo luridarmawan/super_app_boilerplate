@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Singleton service for SharedPreferences to avoid multiple instance creation.
@@ -36,7 +37,8 @@ class PrefsService {
   // ============================================
   
   static const String isLoggedInKey = 'app_is_logged_in';
-  static const String userDataKey = 'app_user_data';
+  static const String userDataKey = 'app_saved_user';
+  static const String _legacyUserDataKey = 'app_user_data';
   
   // ============================================
   // AUTH METHODS
@@ -66,6 +68,9 @@ class PrefsService {
   Future<void> clearAuthData() async {
     await prefs.remove(isLoggedInKey);
     await prefs.remove(userDataKey);
+    await prefs.remove(_legacyUserDataKey);
+    await SecureSessionStore.instance.deleteAuthToken();
+    await SecureSessionStore.instance.deleteOdooSession();
   }
 
   // ============================================
@@ -122,19 +127,23 @@ class PrefsService {
     return hoursSinceLastOpen >= delayHours;
   }
 
+  bool _appOpenRecorded = false;
+
   /// Call this when splash screen is shown or skipped (updates counters)
   Future<void> recordAppOpen() async {
     await incrementSplashOpenCount();
     await updateLastOpenedTime();
+  }
+
+  /// Record app open at most once per app session.
+  Future<void> recordAppOpenOnce() async {
+    if (_appOpenRecorded) return;
+    _appOpenRecorded = true;
+    await recordAppOpen();
   }
 }
 
 /// Provider for PrefsService
 final prefsServiceProvider = Provider<PrefsService>((ref) {
   return PrefsService.instance;
-});
-
-/// Provider for checking if user is logged in (sync, no Future)
-final isLoggedInProvider = Provider<bool>((ref) {
-  return ref.watch(prefsServiceProvider).isLoggedIn;
 });

@@ -63,6 +63,7 @@ dependencies:
 
   # Local Storage
   shared_preferences: ^2.3.4
+  flutter_secure_storage: ^11.2.0
 
   # Network
   dio: ^5.4.0
@@ -110,10 +111,10 @@ dependencies:
     path: packages/module_interface
 
   # External Modules (from modules/ folder) - Example
-  super_module:
-    path: modules/super_module
-
-  palette_generator: ^0.3.3+7
+  # Example repo: https://github.com/luridarmawan/super_app_module
+  # Uncomment after cloning via `dart run tool/sync_modules.dart`
+  # super_module:
+  #   path: modules/super_module
 
   # Material & Cupertino (dipisah dari Flutter SDK sejak 3.47)
   material_ui: ^1.11.1

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 import 'auth_interface.dart';
 import 'token_refresh_service.dart';
+import 'wordpress_jwt_helper.dart';
 import '../constants/app_info.dart';
 import '../routes/app_router.dart';
 
@@ -29,10 +32,17 @@ class CustomApiAuthProvider implements BaseAuthService {
   // Configuration
   final String? baseUrl;
   final Map<String, String>? headers;
+  final bool enableWordPressIntegration;
 
   // Google Sign-In instance (singleton in v7.x)
   GoogleSignIn get _googleSignIn => GoogleSignIn.instance;
   bool _googleSignInInitialized = false;
+
+  static void _log(String message) {
+    if (kDebugMode) {
+      debugPrint(message);
+    }
+  }
 
   // SharedPreferences keys
   static const String _savedUserKey = 'app_saved_user';
@@ -41,6 +51,7 @@ class CustomApiAuthProvider implements BaseAuthService {
   CustomApiAuthProvider({
     this.baseUrl,
     this.headers,
+    this.enableWordPressIntegration = false,
   }) {
     _currentUser = null;
     _authStateController.add(null);
@@ -63,7 +74,7 @@ class CustomApiAuthProvider implements BaseAuthService {
   /// Handle permanent auth expiration
   /// Called by TokenRefreshService when JWT is too old to refresh
   Future<void> _handleAuthExpired() async {
-    debugPrint('[AUTH] ⚠️ AUTO-LOGOUT: Token expired permanently, signing out...');
+    _log('[AUTH] ⚠️ AUTO-LOGOUT: Token expired permanently, signing out...');
 
     // Sign out (clear session data)
     await signOut();
@@ -80,124 +91,27 @@ class CustomApiAuthProvider implements BaseAuthService {
         ),
       );
       context.go(AppRoutes.login);
-      debugPrint('[AUTH] ✅ AUTO-LOGOUT: Navigated to login screen');
+      _log('[AUTH] ✅ AUTO-LOGOUT: Navigated to login screen');
     } else {
-      debugPrint('[AUTH] ⚠️ AUTO-LOGOUT: No context available for navigation');
+      _log('[AUTH] ⚠️ AUTO-LOGOUT: No context available for navigation');
     }
   }
 
-  /// Helper untuk mendeteksi apakah API menggunakan WordPress
-  /// Berdasarkan apakah URL mengandung "/wp-json/" atau "rest_route=/jwt-login" atau "rest_route=/simple-jwt-login"
-  bool _isWordPressApi(String url) {
-    return url.contains('/wp-json/') ||
-           url.contains('rest_route=/jwt-login') ||
-           url.contains('rest_route=/simple-jwt-login');
-  }
+  bool _shouldUseWordPress(String url) =>
+      enableWordPressIntegration || WordPressJwtHelper.isWordPressApi(url);
 
-  /// Mendapatkan base URL dari login URL untuk WordPress API
-  /// Contoh: "https://example.com/wp-json/jwt-login/v1/auth" -> "https://example.com"
-  String _getWordPressBaseUrl(String loginUrl) {
-    final wpJsonIndex = loginUrl.indexOf('/wp-json/');
-    if (wpJsonIndex > 0) {
-      return loginUrl.substring(0, wpJsonIndex);
-    }
-    return loginUrl;
-  }
+  Future<void> _enrichWordPressProfileIfApplicable(String sourceUrl) async {
+    final user = _currentUser;
+    final jwt = user?.jwt;
+    if (user == null || jwt == null || jwt.isEmpty) return;
+    if (!_shouldUseWordPress(sourceUrl)) return;
 
-  /// Fetch user profile dari WordPress REST API
-  /// Endpoint: /wp-json/wp/v2/users/me
-  /// Response fields: id, name, avatar_urls.48
-  Future<void> _fetchWordPressUserProfile(String jwt) async {
-    try {
-      final loginUrl = AppInfo.authLoginUrl;
-      final baseUrl = _getWordPressBaseUrl(loginUrl);
-      final userMeUrl = '$baseUrl/wp-json/wp/v2/users/me';
-
-      debugPrint('[AUTH-WP] ----------------------------------------');
-      debugPrint('[AUTH-WP] Fetching WordPress user profile...');
-      debugPrint('[AUTH-WP] URL: $userMeUrl');
-
-      final dio = Dio();
-      final response = await dio.get(
-        userMeUrl,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $jwt',
-            'Accept': 'application/json',
-            ...?headers,
-          },
-        ),
-      );
-
-      debugPrint('[AUTH-WP] Response Status: ${response.statusCode}');
-      debugPrint('[AUTH-WP] Response Data: ${response.data}');
-
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final wpData = response.data as Map<String, dynamic>;
-
-        // Extract data dari WordPress user profile
-        // Mapping:
-        // - id -> uid
-        // - name -> displayName
-        // - avatar_urls.48 -> photoUrl
-        final wpUserId = wpData['id']?.toString();
-        final wpDisplayName = wpData['name']?.toString();
-        String? wpAvatarUrl;
-
-        // Extract avatar URL dari avatar_urls.48
-        if (wpData['avatar_urls'] is Map<String, dynamic>) {
-          final avatarUrls = wpData['avatar_urls'] as Map<String, dynamic>;
-          wpAvatarUrl = avatarUrls['48']?.toString() ??
-                        avatarUrls['96']?.toString() ??
-                        avatarUrls['24']?.toString();
-        }
-
-        debugPrint('[AUTH-WP] WordPress User ID: $wpUserId');
-        debugPrint('[AUTH-WP] WordPress Display Name: $wpDisplayName');
-        debugPrint('[AUTH-WP] WordPress Avatar URL: $wpAvatarUrl');
-
-        // Update current user dengan data dari WordPress
-        if (_currentUser != null) {
-          // Jika user login via Google dan sudah punya photo URL dari Google,
-          // jangan overwrite dengan WordPress Gravatar avatar
-          final shouldKeepGooglePhoto = _currentUser!.isGoogleLogin &&
-              _currentUser!.photoUrl != null &&
-              _currentUser!.photoUrl!.isNotEmpty;
-
-          final finalPhotoUrl = shouldKeepGooglePhoto
-              ? _currentUser!.photoUrl  // Keep Google profile photo
-              : (wpAvatarUrl ?? _currentUser!.photoUrl);  // Use WP avatar
-
-          debugPrint('[AUTH-WP] isGoogleLogin: ${_currentUser!.isGoogleLogin}');
-          debugPrint('[AUTH-WP] Keeping Google photo: $shouldKeepGooglePhoto');
-
-          _currentUser = _currentUser!.copyWith(
-            uid: wpUserId ?? _currentUser!.uid,
-            displayName: wpDisplayName ?? _currentUser!.displayName,
-            photoUrl: finalPhotoUrl,
-          );
-
-          debugPrint('[AUTH-WP] Updated user with WordPress profile data');
-          debugPrint('[AUTH-WP] Final UID: ${_currentUser!.uid}');
-          debugPrint('[AUTH-WP] Final Name: ${_currentUser!.displayName}');
-          debugPrint('[AUTH-WP] Final Avatar: ${_currentUser!.photoUrl}');
-        }
-      } else {
-        debugPrint('[AUTH-WP] WARNING: Could not fetch WordPress user profile');
-      }
-    } on DioException catch (e) {
-      debugPrint('[AUTH-WP] DIO ERROR fetching WordPress user profile:');
-      debugPrint('[AUTH-WP] Type: ${e.type}');
-      debugPrint('[AUTH-WP] Message: ${e.message}');
-      if (e.response != null) {
-        debugPrint('[AUTH-WP] Status: ${e.response?.statusCode}');
-        debugPrint('[AUTH-WP] Data: ${e.response?.data}');
-      }
-      // Non-fatal error, jangan throw exception
-    } catch (e) {
-      debugPrint('[AUTH-WP] ERROR fetching WordPress user profile: $e');
-      // Non-fatal error, jangan throw exception
-    }
+    _currentUser = await WordPressJwtHelper.enrichProfileFromWordPress(
+      user: user,
+      jwt: jwt,
+      sourceUrl: sourceUrl,
+      headers: headers,
+    );
   }
 
   Future<void> _initGoogleSignIn() async {
@@ -223,37 +137,41 @@ class CustomApiAuthProvider implements BaseAuthService {
         final savedUserJson = prefs.getString(_savedUserKey);
         if (savedUserJson != null && savedUserJson.isNotEmpty) {
           final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
-          _currentUser = AuthUser.fromJson(userMap);
+          final token = await SecureSessionStore.instance.readAuthToken();
+          _currentUser = AuthUser.fromJson(userMap).copyWith(jwt: token);
           _authStateController.add(_currentUser);
-          debugPrint('[AUTH] Loaded saved user: ${_currentUser?.email}');
+          _log('[AUTH] Loaded saved user (uid: ${_currentUser?.uid})');
         }
       }
     } catch (e) {
-      debugPrint('[AUTH] Error loading saved user: $e');
+      _log('[AUTH] Error loading saved user: $e');
     }
   }
 
-  /// Menyimpan user ke SharedPreferences setelah login berhasil
+  /// Menyimpan user ke SharedPreferences (tanpa JWT) dan JWT ke SecureSessionStore
   Future<void> _saveUser(AuthUser user) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_savedUserKey, jsonEncode(user.toJson()));
+      final safeUserJson = SecureSessionStore.instance.stripTokenFromUserJson(user.toJson());
+      await prefs.setString(_savedUserKey, jsonEncode(safeUserJson));
+      await SecureSessionStore.instance.writeAuthToken(user.jwt);
       await prefs.setBool(_isLoggedInKey, true);
-      debugPrint('[AUTH] User saved: ${user.email}');
+      _log('[AUTH] User saved (uid: ${user.uid})');
     } catch (e) {
-      debugPrint('[AUTH] Error saving user: $e');
+      _log('[AUTH] Error saving user: $e');
     }
   }
 
-  /// Menghapus user yang tersimpan dari SharedPreferences saat logout
+  /// Menghapus user dari SharedPreferences dan JWT dari SecureSessionStore saat logout
   Future<void> _clearSavedUser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_savedUserKey);
+      await SecureSessionStore.instance.deleteAuthToken();
       await prefs.setBool(_isLoggedInKey, false);
-      debugPrint('[AUTH] Saved user cleared');
+      _log('[AUTH] Saved user cleared');
     } catch (e) {
-      debugPrint('[AUTH] Error clearing saved user: $e');
+      _log('[AUTH] Error clearing saved user: $e');
     }
   }
 
@@ -269,37 +187,21 @@ class CustomApiAuthProvider implements BaseAuthService {
     required String password,
   }) async {
     try {
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] >>> Starting Email/Password Login');
-      debugPrint('[AUTH] Email: $email');
-      debugPrint('[AUTH] Password length: ${password.length}');
+      _log('[AUTH] >>> Starting Email/Password Login');
 
       // Get login URL directly from AppInfo
       final loginUrl = AppInfo.authLoginUrl;
       final contentType = AppInfo.authLoginContentType;
-      debugPrint('[AUTH] POST URL: $loginUrl');
-      debugPrint('[AUTH] Content-Type: $contentType');
+      _log('[AUTH] POST URL: $loginUrl (Content-Type: $contentType)');
 
       // Prepare request data based on content type
       final dio = Dio();
-      Object requestData;
+      final Map<String, dynamic> requestData = {
+        AppInfo.authUsernameFieldName: email,
+        AppInfo.authPasswordFieldName: password,
+      };
+      _log('[AUTH] Request payload keys: ${requestData.keys.toList()}');
 
-      if (contentType == 'application/x-www-form-urlencoded') {
-        // For form-urlencoded, use FormData or string format
-        requestData = {
-          AppInfo.authUsernameFieldName: email,
-          AppInfo.authPasswordFieldName: password,
-        };
-      } else {
-        // Default: application/json
-        requestData = {
-          AppInfo.authUsernameFieldName: email,
-          AppInfo.authPasswordFieldName: password,
-        };
-      }
-      debugPrint('[AUTH] Request data: $requestData');
-
-      debugPrint('[AUTH] Sending POST request...');
       final response = await dio.post(
         loginUrl,
         options: Options(
@@ -313,18 +215,12 @@ class CustomApiAuthProvider implements BaseAuthService {
         data: requestData,
       );
 
-      debugPrint('[AUTH] ----------------------------------------');
-      debugPrint('[AUTH] Response Status Code: ${response.statusCode}');
-      debugPrint('[AUTH] Response Headers: ${response.headers}');
-      debugPrint('[AUTH] Raw Response Data Type: ${response.data.runtimeType}');
-      debugPrint('[AUTH] Raw Response Data: ${response.data}');
+      _log('[AUTH] Response Status Code: ${response.statusCode}');
 
       // Handle error responses
       if (response.statusCode != 200) {
         final errorData = response.data;
-        debugPrint('[AUTH] ERROR: Non-200 status code received');
-        debugPrint('[AUTH] Error data type: ${errorData.runtimeType}');
-        debugPrint('[AUTH] Error data: $errorData');
+        _log('[AUTH] ERROR: Non-200 status code received (${response.statusCode})');
 
         String errorMessage = 'Login failed';
 
@@ -336,31 +232,25 @@ class CustomApiAuthProvider implements BaseAuthService {
               errorData['error']?.toString() ??
               errorData['detail']?.toString() ??
               'Login failed: ${response.statusCode}';
-          debugPrint('[AUTH] Extracted error message: $errorMessage');
+          _log('[AUTH] Extracted error message: $errorMessage');
         }
 
-        debugPrint('[AUTH] Returning failure: $errorMessage');
         return AuthResult.failure(errorMessage);
       }
 
       // Parse response data
-      debugPrint('[AUTH] ----------------------------------------');
-      debugPrint('[AUTH] Parsing response data...');
-
       if (response.data == null) {
-        debugPrint('[AUTH] ERROR: response.data is null!');
+        _log('[AUTH] ERROR: response.data is null!');
         return AuthResult.failure('Server response is null');
       }
 
       if (response.data is! Map<String, dynamic>) {
-        debugPrint('[AUTH] ERROR: response.data is not a Map!');
-        debugPrint('[AUTH] Actual type: ${response.data.runtimeType}');
-        debugPrint('[AUTH] Actual value: ${response.data}');
+        _log('[AUTH] ERROR: response.data is not a Map (${response.data.runtimeType})');
         return AuthResult.failure('Invalid server response format');
       }
 
       final responseData = response.data as Map<String, dynamic>;
-      debugPrint('[AUTH] Response keys: ${responseData.keys.toList()}');
+      _log('[AUTH] Response keys: ${responseData.keys.toList()}');
 
       // Extract user data (adapt based on your API response structure)
       // Common response structures:
@@ -375,42 +265,33 @@ class CustomApiAuthProvider implements BaseAuthService {
       // check response data, jika json dan memiliki field "code", check value-nya
       // code 0 atau 200 artinya success
       if (responseData.containsKey('code')) {
-        debugPrint('[AUTH] Response contains "code" field: ${responseData['code']}');
         if (responseData['code'] != 0 && responseData['code'] != 200) {
           // Support both 'message' and 'msg' field names
           final errorMsg = responseData['message']?.toString() ??
               responseData['msg']?.toString() ??
               'Login failed';
-          debugPrint('[AUTH] Code indicates failure. Error: $errorMsg');
+          _log('[AUTH] Code ${responseData['code']} indicates failure: $errorMsg');
           return AuthResult.failure(errorMsg);
         }
-        debugPrint('[AUTH] Code indicates success');
       }
 
       // Handle different API response structures
-      debugPrint('[AUTH] Detecting API response structure...');
       if (responseData.containsKey('user')) {
-        debugPrint('[AUTH] Structure detected: { user: {...} }');
         userData = responseData['user'] as Map<String, dynamic>?;
         accessToken = responseData['token']?.toString() ??
                       responseData['access_token']?.toString();
         refreshToken = responseData['refresh_token']?.toString();
       } else if (responseData.containsKey('data')) {
-        debugPrint('[AUTH] Structure detected: { data: {...} }');
         final data = responseData['data'];
-        debugPrint('[AUTH] data type: ${data.runtimeType}');
-        debugPrint('[AUTH] data value: $data');
         if (data is Map<String, dynamic>) {
           userData = data['user'] as Map<String, dynamic>? ?? data;
           accessToken = data['token']?.toString() ??
                         data['access_token']?.toString();
           refreshToken = data['refresh_token']?.toString();
         } else {
-          debugPrint('[AUTH] WARNING: data is not a Map, treating response as user data');
           userData = responseData;
         }
       } else {
-        debugPrint('[AUTH] Structure detected: user data at root level');
         // Assume the response is the user data itself
         userData = responseData;
         accessToken = responseData['token']?.toString() ??
@@ -418,23 +299,15 @@ class CustomApiAuthProvider implements BaseAuthService {
         refreshToken = responseData['refresh_token']?.toString();
       }
 
-      debugPrint('[AUTH] Extracted userData: $userData');
-      debugPrint('[AUTH] Extracted accessToken: ${accessToken != null ? "(${accessToken.length} chars)" : "null"}');
-      debugPrint('[AUTH] Extracted refreshToken: ${refreshToken != null ? "(${refreshToken.length} chars)" : "null"}');
-
       // Build display name from available fields
-      debugPrint('[AUTH] ----------------------------------------');
-      debugPrint('[AUTH] Building display name...');
       String? displayName = userData?['name']?.toString() ??
                             userData?['display_name']?.toString() ??
                             userData?['full_name']?.toString();
-      debugPrint('[AUTH] Initial displayName: $displayName');
 
       // If no direct name field, try combining first_name and last_name
       if (displayName == null || displayName.isEmpty) {
         final firstName = userData?['first_name']?.toString() ?? '';
         final lastName = userData?['last_name']?.toString() ?? '';
-        debugPrint('[AUTH] firstName: "$firstName", lastName: "$lastName"');
         final combinedName = '$firstName $lastName'.trim();
         if (combinedName.isNotEmpty) {
           displayName = combinedName;
@@ -443,16 +316,13 @@ class CustomApiAuthProvider implements BaseAuthService {
 
       // Fallback to email prefix if no name found
       displayName ??= email.split('@').first;
-      debugPrint('[AUTH] Final displayName: $displayName');
 
       // Build user ID
       final uid = userData?['id']?.toString() ??
                   userData?['uid']?.toString() ??
                   'user_${DateTime.now().millisecondsSinceEpoch}';
-      debugPrint('[AUTH] User ID: $uid');
 
       // Create AuthUser from response
-      debugPrint('[AUTH] Creating AuthUser object...');
       _currentUser = AuthUser(
         uid: uid,
         email: userData?['email']?.toString() ?? email,
@@ -471,105 +341,53 @@ class CustomApiAuthProvider implements BaseAuthService {
              (responseData['data'] is Map ? responseData['data']['access_token']?.toString() : null),
       );
 
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] <<< LOGIN SUCCESS');
-      debugPrint('[AUTH] User email: ${_currentUser!.email}');
-      debugPrint('[AUTH] User name: ${_currentUser!.displayName}');
-      debugPrint('[AUTH] User uid: ${_currentUser!.uid}');
-      debugPrint('[AUTH] url: $loginUrl');
-      debugPrint('[AUTH] User jwt: ${_currentUser!.jwt}');
-      debugPrint(responseData.toString());
+      _log(
+        '[AUTH] <<< LOGIN SUCCESS (uid: ${_currentUser!.uid}, '
+        'hasJwt: ${_currentUser!.jwt != null && _currentUser!.jwt!.isNotEmpty})',
+      );
 
       // Jika WordPress API terdeteksi, fetch user profile untuk data yang lebih lengkap
-      if (_isWordPressApi(loginUrl) && _currentUser!.jwt != null) {
-        debugPrint('[AUTH] WordPress API detected, fetching user profile...');
-        await _fetchWordPressUserProfile(_currentUser!.jwt!);
-      }
+      await _enrichWordPressProfileIfApplicable(loginUrl);
 
       // Save user after successful login (dan setelah WordPress profile di-fetch jika applicable)
       await _saveUser(_currentUser!);
 
       _authStateController.add(_currentUser);
       return AuthResult.success(_currentUser!);
-    } on DioException catch (e, stackTrace) {
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] !!! DIO EXCEPTION !!!');
-      debugPrint('[AUTH] Exception Type: ${e.type}');
-      debugPrint('[AUTH] Exception Message: ${e.message}');
-      debugPrint('[AUTH] Request URL: ${e.requestOptions.uri}');
-      debugPrint('[AUTH] Request Method: ${e.requestOptions.method}');
-      debugPrint('[AUTH] Request Headers: ${e.requestOptions.headers}');
-      debugPrint('[AUTH] Request Data: ${e.requestOptions.data}');
-
-      if (e.response != null) {
-        debugPrint('[AUTH] ----------------------------------------');
-        debugPrint('[AUTH] Response Status Code: ${e.response?.statusCode}');
-        debugPrint('[AUTH] Response Status Message: ${e.response?.statusMessage}');
-        debugPrint('[AUTH] Response Headers: ${e.response?.headers}');
-        debugPrint('[AUTH] Response Data Type: ${e.response?.data.runtimeType}');
-        debugPrint('[AUTH] Response Data (RAW): ${e.response?.data}');
-      } else {
-        debugPrint('[AUTH] Response: NULL (no response received)');
-      }
-
-      debugPrint('[AUTH] StackTrace: $stackTrace');
-      debugPrint('[AUTH] ============================================');
+    } on DioException catch (e) {
+      _log('[AUTH] DIO EXCEPTION: ${e.type} (status: ${e.response?.statusCode}, uri: ${e.requestOptions.uri})');
 
       String errorMessage;
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.sendTimeout) {
         errorMessage = 'Koneksi timeout. Silakan coba lagi.';
-        debugPrint('[AUTH] Error Category: TIMEOUT');
       } else if (e.type == DioExceptionType.connectionError) {
         errorMessage = 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
-        debugPrint('[AUTH] Error Category: CONNECTION_ERROR');
       } else if (e.response != null) {
-        debugPrint('[AUTH] Error Category: SERVER_RESPONSE_ERROR');
         // Try to extract error message from response
         final data = e.response?.data;
-        debugPrint('[AUTH] Extracting error message from response data...');
-        debugPrint('[AUTH] Data type: ${data.runtimeType}');
 
         if (data is Map<String, dynamic>) {
-          debugPrint('[AUTH] Data keys: ${data.keys.toList()}');
           // Support various field names: message, msg, error, detail
-          final msgFromMessage = data['message']?.toString();
-          final msgFromMsg = data['msg']?.toString();
-          final msgFromError = data['error']?.toString();
-          final msgFromDetail = data['detail']?.toString();
-
-          debugPrint('[AUTH] data["message"]: $msgFromMessage');
-          debugPrint('[AUTH] data["msg"]: $msgFromMsg');
-          debugPrint('[AUTH] data["error"]: $msgFromError');
-          debugPrint('[AUTH] data["detail"]: $msgFromDetail');
-
-          errorMessage = msgFromMessage ??
-              msgFromMsg ??
-              msgFromError ??
-              msgFromDetail ??
+          errorMessage = data['message']?.toString() ??
+              data['msg']?.toString() ??
+              data['error']?.toString() ??
+              data['detail']?.toString() ??
               'Login failed';
         } else if (data is String) {
-          debugPrint('[AUTH] Response is a String: $data');
           errorMessage = data.isNotEmpty ? data : 'Login failed: ${e.response?.statusCode}';
         } else {
-          debugPrint('[AUTH] Response data is neither Map nor String');
           errorMessage = 'Login failed: ${e.response?.statusCode}';
         }
       } else {
-        debugPrint('[AUTH] Error Category: UNKNOWN');
         errorMessage = 'Login failed: ${e.message}';
       }
 
-      debugPrint('[AUTH] Final error message: $errorMessage');
+      _log('[AUTH] Login failed: $errorMessage');
       return AuthResult.failure(errorMessage);
-    } catch (e, stackTrace) {
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] !!! GENERAL EXCEPTION !!!');
-      debugPrint('[AUTH] Exception Type: ${e.runtimeType}');
-      debugPrint('[AUTH] Exception: $e');
-      debugPrint('[AUTH] StackTrace: $stackTrace');
-      debugPrint('[AUTH] ============================================');
+    } catch (e) {
+      _log('[AUTH] GENERAL EXCEPTION during login: ${e.runtimeType}');
       return AuthResult.failure('Login gagal: ${e.toString()}');
     }
   }
@@ -581,89 +399,34 @@ class CustomApiAuthProvider implements BaseAuthService {
     String? displayName,
   }) async {
     try {
-      // TODO: Implementasi dengan HTTP client
-      await Future.delayed(const Duration(seconds: 1));
-
-      _currentUser = AuthUser(
-        uid: 'api_user_${DateTime.now().millisecondsSinceEpoch}',
-        email: email,
-        displayName: displayName ?? email.split('@').first,
-        isEmailVerified: false,
-      );
-
-      // Simpan user setelah registrasi berhasil
-      await _saveUser(_currentUser!);
-
-      _authStateController.add(_currentUser);
-      return AuthResult.success(_currentUser!);
-    } catch (e) {
-      return AuthResult.failure('Registrasi gagal: ${e.toString()}');
-    }
-  }
-
-  /// Register user baru via Simple JWT Login Register API
-  /// Digunakan untuk auto-create user saat Google Sign-In jika user belum terdaftar
-  /// Endpoint: AppInfo.authRegisterUrl (AUTH_REGISTER_URL di .env)
-  /// Docs: https://simplejwtlogin.com/docs/register-user
-  ///
-  /// Returns JWT token jika registrasi berhasil dan plugin di-setting "Force login after register"
-  /// Returns null jika registrasi gagal
-  Future<String?> _registerUserForGoogle({
-    required String email,
-    String? displayName,
-    String? firstName,
-    String? lastName,
-    String? photoUrl,
-  }) async {
-    try {
-      final registerUrl = AppInfo.authRegisterUrl;
-      if (registerUrl.isEmpty) {
-        debugPrint('[GAUTH-REG] ERROR: AUTH_REGISTER_URL is empty');
-        return null;
+      final registerUrl = AppInfo.authRegisterUrl.trim();
+      final uri = Uri.tryParse(registerUrl);
+      if (registerUrl.isEmpty ||
+          uri == null ||
+          !(uri.isScheme('http') || uri.isScheme('https'))) {
+        _log('[AUTH-REG] ERROR: AUTH_REGISTER_URL is not configured');
+        return AuthResult.failure(
+          'URL registrasi belum dikonfigurasi (AUTH_REGISTER_URL)',
+        );
       }
 
-      debugPrint('[GAUTH-REG] ============================================');
-      debugPrint('[GAUTH-REG] >>> Auto-registering new user...');
-      debugPrint('[GAUTH-REG] URL: $registerUrl');
-      debugPrint('[GAUTH-REG] Email: $email');
-      debugPrint('[GAUTH-REG] Display Name: $displayName');
+      final trimmedEmail = email.trim();
+      final resolvedName = (displayName != null && displayName.trim().isNotEmpty)
+          ? displayName.trim()
+          : trimmedEmail.split('@').first;
 
-      // Generate a random secure password for Google OAuth users
-      // User login via Google OAuth, so password is not used directly
-      final randomPassword = 'G00gl3_${DateTime.now().millisecondsSinceEpoch}_${email.hashCode.abs()}';
-
-      // Build request payload sesuai dokumentasi Simple JWT Login
-      // Required: email, password
-      // Optional: display_name, first_name, last_name, nickname, user_login
-      final Map<String, dynamic> payload = {
-        'email': email,
-        'password': randomPassword,
-        'AUTH_CODE': AppInfo.authKey,
+      final payload = <String, dynamic>{
+        AppInfo.authUsernameFieldName: trimmedEmail,
+        'email': trimmedEmail,
+        AppInfo.authPasswordFieldName: password,
+        'password': password,
+        'name': resolvedName,
+        'display_name': resolvedName,
+        'user_login': trimmedEmail.split('@').first,
+        if (AppInfo.authKey.isNotEmpty) 'AUTH_CODE': AppInfo.authKey,
       };
 
-      // Tambahkan optional fields jika tersedia
-      if (displayName != null && displayName.isNotEmpty) {
-        payload['display_name'] = displayName;
-        payload['nickname'] = displayName;
-      }
-
-      // Parse first_name dan last_name dari displayName jika tidak diberikan
-      final effectiveFirstName = firstName ?? (displayName?.split(' ').first);
-      final effectiveLastName = lastName ?? (displayName != null && displayName.contains(' ')
-          ? displayName.split(' ').skip(1).join(' ')
-          : null);
-
-      if (effectiveFirstName != null && effectiveFirstName.isNotEmpty) {
-        payload['first_name'] = effectiveFirstName;
-      }
-      if (effectiveLastName != null && effectiveLastName.isNotEmpty) {
-        payload['last_name'] = effectiveLastName;
-      }
-
-      // User login menggunakan bagian sebelum @ dari email
-      payload['user_login'] = email.split('@').first;
-
-      debugPrint('[GAUTH-REG] Payload: $payload');
+      _log('[AUTH-REG] POST $registerUrl (keys: ${payload.keys.toList()})');
 
       final dio = Dio();
       final response = await dio.post(
@@ -675,59 +438,118 @@ class CustomApiAuthProvider implements BaseAuthService {
             ...?headers,
           },
           contentType: 'application/json',
-          // Don't throw on non-2xx status codes, handle manually
           validateStatus: (status) => status != null && status < 500,
         ),
         data: payload,
       );
 
-      debugPrint('[GAUTH-REG] Response Status: ${response.statusCode}');
-      debugPrint('[GAUTH-REG] Response Data: ${response.data}');
+      _log('[AUTH-REG] Response status: ${response.statusCode}');
 
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final responseData = response.data as Map<String, dynamic>;
-
-        // Check if registration was successful
-        // Response format: { success: true, id: ..., message: "...", user: {...}, jwt: "..." }
-        if (responseData['success'] == true) {
-          debugPrint('[GAUTH-REG] <<< User registered successfully!');
-          debugPrint('[GAUTH-REG] User ID: ${responseData['id']}');
-          debugPrint('[GAUTH-REG] Message: ${responseData['message']}');
-
-          // Return JWT jika tersedia (jika plugin di-set "Force login after register")
-          final jwt = responseData['jwt']?.toString();
-          if (jwt != null && jwt.isNotEmpty) {
-            debugPrint('[GAUTH-REG] JWT received: (${jwt.length} chars)');
-          }
-          return jwt;
-        } else {
-          final errorMsg = responseData['message']?.toString() ??
-              (responseData['data'] is Map ? responseData['data']['message']?.toString() : null) ??
-              'Registration failed';
-          debugPrint('[GAUTH-REG] ERROR: $errorMsg');
-          return null;
-        }
-      } else {
-        debugPrint('[GAUTH-REG] ERROR: Unexpected response status ${response.statusCode}');
-        if (response.data is Map<String, dynamic>) {
-          final data = response.data as Map<String, dynamic>;
-          final errorMsg = data['message']?.toString() ??
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final data = response.data;
+        String errorMessage = 'Registrasi gagal (${response.statusCode})';
+        if (data is Map<String, dynamic>) {
+          errorMessage = data['message']?.toString() ??
+              data['msg']?.toString() ??
+              data['error']?.toString() ??
               (data['data'] is Map ? data['data']['message']?.toString() : null) ??
-              'Registration failed';
-          debugPrint('[GAUTH-REG] Error message: $errorMsg');
+              errorMessage;
         }
-        return null;
+        return AuthResult.failure(errorMessage);
       }
+
+      if (response.data is! Map<String, dynamic>) {
+        return AuthResult.failure('Format respons server tidak valid');
+      }
+
+      final responseData = response.data as Map<String, dynamic>;
+      if (responseData['success'] == false ||
+          (responseData.containsKey('code') &&
+              responseData['code'] != 0 &&
+              responseData['code'] != 200 &&
+              responseData['code'] != 201)) {
+        final errorMessage = responseData['message']?.toString() ??
+            responseData['msg']?.toString() ??
+            (responseData['data'] is Map
+                ? responseData['data']['message']?.toString()
+                : null) ??
+            'Registrasi gagal';
+        return AuthResult.failure(errorMessage);
+      }
+
+      final nestedData = responseData['data'] is Map<String, dynamic>
+          ? responseData['data'] as Map<String, dynamic>
+          : null;
+      final userData = responseData['user'] is Map<String, dynamic>
+          ? responseData['user'] as Map<String, dynamic>
+          : (nestedData?['user'] is Map<String, dynamic>
+              ? nestedData!['user'] as Map<String, dynamic>
+              : nestedData ?? responseData);
+
+      final jwt = responseData['jwt']?.toString() ??
+          responseData['token']?.toString() ??
+          responseData['access_token']?.toString() ??
+          nestedData?['jwt']?.toString() ??
+          nestedData?['token']?.toString() ??
+          nestedData?['access_token']?.toString();
+
+      // If registration succeeded without returning a JWT and login URL is configured,
+      // sign in automatically to obtain an authenticated session.
+      if ((jwt == null || jwt.isEmpty) && AppInfo.authLoginUrl.isNotEmpty) {
+        return await signInWithEmailAndPassword(
+          email: trimmedEmail,
+          password: password,
+        );
+      }
+
+      _currentUser = AuthUser(
+        uid: userData['id']?.toString() ??
+            userData['uid']?.toString() ??
+            responseData['id']?.toString() ??
+            'user_${DateTime.now().millisecondsSinceEpoch}',
+        email: userData['email']?.toString() ?? trimmedEmail,
+        displayName: userData['name']?.toString() ??
+            userData['display_name']?.toString() ??
+            resolvedName,
+        photoUrl: userData['photo_url']?.toString() ??
+            userData['avatar']?.toString() ??
+            userData['picture']?.toString(),
+        isEmailVerified: userData['email_verified'] == true ||
+            userData['is_verified'] == true,
+        isGoogleLogin: false,
+        jwt: jwt,
+      );
+
+      await _enrichWordPressProfileIfApplicable(registerUrl);
+
+      await _saveUser(_currentUser!);
+      _authStateController.add(_currentUser);
+      return AuthResult.success(_currentUser!);
     } on DioException catch (e) {
-      debugPrint('[GAUTH-REG] DIO ERROR: ${e.type} - ${e.message}');
-      if (e.response != null) {
-        debugPrint('[GAUTH-REG] Status: ${e.response?.statusCode}');
-        debugPrint('[GAUTH-REG] Data: ${e.response?.data}');
+      _log('[AUTH-REG] DIO ERROR: ${e.type} (status: ${e.response?.statusCode})');
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        return AuthResult.failure('Koneksi timeout. Silakan coba lagi.');
       }
-      return null;
+      if (e.type == DioExceptionType.connectionError) {
+        return AuthResult.failure(
+          'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        );
+      }
+      final data = e.response?.data;
+      if (data is Map<String, dynamic>) {
+        final msg = data['message']?.toString() ??
+            data['msg']?.toString() ??
+            data['error']?.toString();
+        if (msg != null && msg.isNotEmpty) {
+          return AuthResult.failure(msg);
+        }
+      }
+      return AuthResult.failure('Registrasi gagal: ${e.message}');
     } catch (e) {
-      debugPrint('[GAUTH-REG] ERROR: $e');
-      return null;
+      _log('[AUTH-REG] ERROR: ${e.runtimeType}');
+      return AuthResult.failure('Registrasi gagal: ${e.toString()}');
     }
   }
 
@@ -769,7 +591,7 @@ class CustomApiAuthProvider implements BaseAuthService {
     }
 
     if (userData == null) {
-      debugPrint('[GAUTH] ERROR: No user data in response');
+      _log('[GAUTH] ERROR: No user data in response');
       return AuthResult.failure('Data user tidak ditemukan dalam response');
     }
 
@@ -789,7 +611,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       }
     }
 
-    debugPrint('[GAUTH] Extracted JWT: ${jwtToken != null ? "(${jwtToken.length} chars)" : "null"}');
+    _log('[GAUTH] Extracted JWT: ${jwtToken != null ? "(${jwtToken.length} chars)" : "null"}');
 
     _currentUser = AuthUser(
       uid: userData['id']?.toString() ??
@@ -817,34 +639,33 @@ class CustomApiAuthProvider implements BaseAuthService {
   @override
   Future<AuthResult> signInWithGoogle() async {
     try {
-      debugPrint('[GAUTH] >>> Starting Google Sign-In');
+      _log('[GAUTH] >>> Starting Google Sign-In');
 
       // Ensure Google Sign-In is initialized
       await _initGoogleSignIn();
 
       // Check if authenticate is supported
       if (!_googleSignIn.supportsAuthenticate()) {
-        debugPrint('[GAUTH] ERROR: Not supported on this platform');
+        _log('[GAUTH] ERROR: Not supported on this platform');
         return AuthResult.failure('Google Sign-In tidak didukung di platform ini');
       }
 
       // Trigger Google Sign-In flow (v7.x API)
       final googleUser = await _googleSignIn.authenticate();
-      debugPrint('[GAUTH] User: ${googleUser.email}');
 
       // Get authentication tokens for backend verification
       final googleAuth = googleUser.authentication;
       final idToken = googleAuth.idToken;
 
       if (idToken == null) {
-        debugPrint('[GAUTH] ERROR: ID Token is null');
+        _log('[GAUTH] ERROR: ID Token is null');
         return AuthResult.failure('Gagal mendapatkan ID Token dari Google');
       }
-      debugPrint('[GAUTH] Token obtained (${idToken.length} chars)');
+      _log('[GAUTH] Token obtained (${idToken.length} chars)');
 
       // Send idToken to backend API for verification
       final apiUrl = AppInfo.authGoogleVerificationUrl;
-      debugPrint('[GAUTH] POST $apiUrl');
+      _log('[GAUTH] POST $apiUrl');
 
       Response response;
       bool isRetryAfterRegister = false;
@@ -854,44 +675,41 @@ class CustomApiAuthProvider implements BaseAuthService {
         response = await _verifyGoogleToken(idToken: idToken, apiUrl: apiUrl);
       } on DioException catch (e) {
         // Jika error karena user tidak terdaftar, coba auto-register
-        debugPrint('[GAUTH] First attempt failed: ${e.response?.statusCode} - ${e.response?.data}');
+        _log('[GAUTH] First attempt failed: status ${e.response?.statusCode}');
 
         // Cek apakah error ini menunjukkan user belum terdaftar
-        // Biasanya status 403, 404, atau 400 dengan pesan terkait user tidak ditemukan
-        final shouldAutoRegister = _shouldAttemptAutoRegister(e);
+        final shouldAutoRegister = WordPressJwtHelper.shouldAttemptAutoRegister(e);
 
         if (!shouldAutoRegister) {
           // Re-throw jika bukan masalah user tidak terdaftar
           rethrow;
         }
 
-        debugPrint('[GAUTH] User not found, attempting auto-registration...');
+        _log('[GAUTH] User not found, attempting auto-registration...');
 
-        // Auto-register user
-        final regJwt = await _registerUserForGoogle(
+        // Auto-register user via Simple JWT Login helper
+        final regJwt = await WordPressJwtHelper.registerUserForGoogle(
           email: googleUser.email,
           displayName: googleUser.displayName,
-          photoUrl: googleUser.photoUrl,
+          headers: headers,
         );
 
         if (regJwt != null) {
-          debugPrint('[GAUTH] Registration returned JWT, using it directly');
-          // Jika registrasi langsung memberikan JWT, bisa langsung login
-          // Tapi tetap retry verify untuk mendapatkan response format yang konsisten
+          _log('[GAUTH] Registration returned JWT');
         }
 
-        debugPrint('[GAUTH] Retrying Google token verification after registration...');
+        _log('[GAUTH] Retrying Google token verification after registration...');
 
         // Attempt 2: Retry verification setelah user di-register
         try {
           response = await _verifyGoogleToken(idToken: idToken, apiUrl: apiUrl);
           isRetryAfterRegister = true;
         } on DioException catch (retryError) {
-          debugPrint('[GAUTH] Retry also failed: ${retryError.response?.statusCode}');
+          _log('[GAUTH] Retry also failed: ${retryError.response?.statusCode}');
 
           // Jika retry juga gagal tapi kita punya JWT dari registrasi, gunakan itu
           if (regJwt != null) {
-            debugPrint('[GAUTH] Using JWT from registration response');
+            _log('[GAUTH] Using JWT from registration response');
             _currentUser = AuthUser(
               uid: 'user_${DateTime.now().millisecondsSinceEpoch}',
               email: googleUser.email,
@@ -903,10 +721,7 @@ class CustomApiAuthProvider implements BaseAuthService {
             );
 
             // Fetch WordPress profile if applicable
-            if (_isWordPressApi(apiUrl) && _currentUser!.jwt != null) {
-              debugPrint('[GAUTH] WordPress API detected, fetching user profile...');
-              await _fetchWordPressUserProfile(_currentUser!.jwt!);
-            }
+            await _enrichWordPressProfileIfApplicable(apiUrl);
 
             await _saveUser(_currentUser!);
             _authStateController.add(_currentUser);
@@ -918,13 +733,13 @@ class CustomApiAuthProvider implements BaseAuthService {
         }
       }
 
-      debugPrint('[GAUTH] Response: ${response.statusCode} - ${response.data}');
+      _log('[GAUTH] Response status: ${response.statusCode}');
       if (isRetryAfterRegister) {
-        debugPrint('[GAUTH] (This was after auto-registration)');
+        _log('[GAUTH] (This was after auto-registration)');
       }
 
       if (response.statusCode != 200) {
-        debugPrint('[GAUTH] ERROR: Backend returned ${response.statusCode}');
+        _log('[GAUTH] ERROR: Backend returned ${response.statusCode}');
         return AuthResult.failure('Verifikasi token gagal: ${response.statusCode}.');
       }
 
@@ -938,31 +753,23 @@ class CustomApiAuthProvider implements BaseAuthService {
         return result;
       }
 
-      debugPrint('[GAUTH] <<< Success: ${_currentUser!.email}, Name: ${_currentUser!.displayName}');
-      debugPrint('[GAUTH] JWT saved: ${_currentUser!.jwt != null ? "(${_currentUser!.jwt!.length} chars)" : "null"}');
+      _log(
+        '[GAUTH] <<< Success (uid: ${_currentUser!.uid}, '
+        'hasJwt: ${_currentUser!.jwt != null && _currentUser!.jwt!.isNotEmpty})',
+      );
 
       // Jika WordPress API terdeteksi, fetch user profile untuk data yang lebih lengkap
-      if (_isWordPressApi(apiUrl) && _currentUser!.jwt != null) {
-        debugPrint('[GAUTH] WordPress API detected, fetching user profile...');
-        await _fetchWordPressUserProfile(_currentUser!.jwt!);
-      }
+      await _enrichWordPressProfileIfApplicable(apiUrl);
 
       // Simpan user setelah login Google berhasil (dan setelah WordPress profile di-fetch jika applicable)
       await _saveUser(_currentUser!);
 
       _authStateController.add(_currentUser);
       return AuthResult.success(_currentUser!);
-    } on DioException catch (e, stackTrace) {
-      debugPrint('[GAUTH] ============================================');
-      debugPrint('[GAUTH] !!! DIO EXCEPTION !!!');
-      debugPrint('[GAUTH] Type: ${e.type}');
-      debugPrint('[GAUTH] Message: ${e.message}');
-      debugPrint('[GAUTH] URL: ${e.requestOptions.uri}');
+    } on DioException catch (e) {
+      _log('[GAUTH] DIO EXCEPTION: ${e.type} (status: ${e.response?.statusCode}, uri: ${e.requestOptions.uri})');
 
       if (e.response != null) {
-        debugPrint('[GAUTH] Status: ${e.response?.statusCode}');
-        debugPrint('[GAUTH] Data (RAW): ${e.response?.data}');
-
         final responseData = e.response?.data;
         String errorMessage = 'Verifikasi token gagal. (${e.response?.statusCode})';
 
@@ -973,16 +780,13 @@ class CustomApiAuthProvider implements BaseAuthService {
                          errorMessage;
         }
 
-        debugPrint('[GAUTH] Extracted Message: $errorMessage');
+        _log('[GAUTH] Extracted Message: $errorMessage');
         return AuthResult.failure(errorMessage);
       }
 
-      debugPrint('[GAUTH] Stack: $stackTrace');
-      debugPrint('[GAUTH] ============================================');
       return AuthResult.failure('Koneksi ke server gagal: ${e.message}');
-    } catch (e, stackTrace) {
-      debugPrint('[GAUTH] EXCEPTION: $e');
-      debugPrint('[GAUTH] Stack: $stackTrace');
+    } catch (e) {
+      _log('[GAUTH] EXCEPTION: ${e.runtimeType}');
 
       // Handle cancel or other errors
       if (e.toString().contains('canceled') || e.toString().contains('cancelled')) {
@@ -990,98 +794,6 @@ class CustomApiAuthProvider implements BaseAuthService {
       }
       return AuthResult.failure('Login Google gagal: ${e.toString()}');
     }
-  }
-
-  /// Menentukan apakah error dari OAuth verification menunjukkan user belum terdaftar
-  /// sehingga perlu auto-register
-  ///
-  /// Simple JWT Login response format ketika gagal:
-  /// { "success": false, "data": { "message": "Wrong user credentials.", "errorCode": 74 } }
-  bool _shouldAttemptAutoRegister(DioException e) {
-    final statusCode = e.response?.statusCode;
-    final responseData = e.response?.data;
-
-    debugPrint('[GAUTH] Checking if auto-register should be attempted...');
-    debugPrint('[GAUTH] Status code: $statusCode');
-
-    // Status codes yang menunjukkan user tidak ditemukan
-    // 403: Forbidden (user not found in WP)
-    // 404: Not found
-    // 400: Bad request (bisa berarti user tidak ada)
-    if (statusCode == null) return false;
-
-    // Jika status code 5xx, jangan coba register (server error)
-    if (statusCode >= 500) return false;
-
-    // Cek pesan error untuk memastikan ini masalah user tidak ditemukan
-    if (responseData is Map<String, dynamic>) {
-      // Extract error message - handle nested Simple JWT Login format
-      // Format: { success: false, data: { message: "...", errorCode: N } }
-      String message = '';
-      int? errorCode;
-
-      // Cek nested data.message (format Simple JWT Login)
-      if (responseData['data'] is Map<String, dynamic>) {
-        final dataMap = responseData['data'] as Map<String, dynamic>;
-        message = dataMap['message']?.toString().toLowerCase() ?? '';
-        errorCode = dataMap['errorCode'] is int
-            ? dataMap['errorCode'] as int
-            : int.tryParse(dataMap['errorCode']?.toString() ?? '');
-      }
-
-      // Fallback ke root level message jika nested message kosong
-      if (message.isEmpty) {
-        message = (responseData['message']?.toString() ??
-                   responseData['msg']?.toString() ??
-                   responseData['error']?.toString() ??
-                   '')
-            .toLowerCase();
-      }
-
-      debugPrint('[GAUTH] Error message: $message');
-      debugPrint('[GAUTH] Error code: $errorCode');
-
-      // Simple JWT Login errorCode 74 = "Wrong user credentials"
-      // Ini terjadi ketika user tidak ditemukan di WordPress saat OAuth
-      if (errorCode == 74) {
-        debugPrint('[GAUTH] Matched errorCode 74 (Wrong user credentials) → will attempt auto-register');
-        return true;
-      }
-
-      // Keyword yang menunjukkan user tidak terdaftar
-      final userNotFoundKeywords = [
-        'wrong user credentials',
-        'user not found',
-        'user_not_found',
-        'user does not exist',
-        'user not exist',
-        'no user',
-        'not registered',
-        'tidak terdaftar',
-        'tidak ditemukan',
-        'invalid user',
-        'user is not registered',
-        'could not find user',
-        'unable to find user',
-      ];
-
-      for (final keyword in userNotFoundKeywords) {
-        if (message.contains(keyword)) {
-          debugPrint('[GAUTH] Matched keyword: "$keyword" → will attempt auto-register');
-          return true;
-        }
-      }
-    }
-
-    // Untuk status 403 dan 404, coba register meskipun pesan tidak cocok
-    // karena ini umumnya menunjukkan user tidak ada
-    if (statusCode == 403 || statusCode == 404) {
-      debugPrint('[GAUTH] Status $statusCode suggests user not found → will attempt auto-register');
-      return true;
-    }
-
-    debugPrint('[GAUTH] No auto-register indicators found');
-    return false;
   }
 
   /// Refresh expired JWT token
@@ -1105,7 +817,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       // Notify listeners
       _authStateController.add(_currentUser);
 
-      debugPrint('[AUTH-REFRESH] Local user state updated with new JWT');
+      _log('[AUTH-REFRESH] Local user state updated with new JWT');
     }
 
     return newJwt;
@@ -1139,19 +851,15 @@ class CustomApiAuthProvider implements BaseAuthService {
   @override
   Future<AuthResult> sendPasswordResetEmail(String email) async {
     try {
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] >>> Starting Password Reset Request');
-      debugPrint('[AUTH] Email: $email');
-
       final forgotPasswordUrl = AppInfo.authForgotPasswordUrl;
-      debugPrint('[AUTH] POST URL: $forgotPasswordUrl');
+      _log('[AUTH] >>> Starting Password Reset Request: $forgotPasswordUrl');
 
       final dio = Dio();
       final Map<String, dynamic> payload = {
         'email': email,
         'AUTH_CODE': AppInfo.authKey,
       };
-      debugPrint('[AUTH] Request payload: $payload');
+      _log('[AUTH] Request payload keys: ${payload.keys.toList()}');
 
       final response = await dio.post(
         forgotPasswordUrl,
@@ -1166,9 +874,7 @@ class CustomApiAuthProvider implements BaseAuthService {
         data: payload,
       );
 
-      debugPrint('[AUTH] ----------------------------------------');
-      debugPrint('[AUTH] Response Status: ${response.statusCode}');
-      debugPrint('[AUTH] Response Data: ${response.data}');
+      _log('[AUTH] Password reset response status: ${response.statusCode}');
 
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         final responseData = response.data as Map<String, dynamic>;
@@ -1179,26 +885,21 @@ class CustomApiAuthProvider implements BaseAuthService {
                         responseData['code'] == 200;
 
         if (isSuccess) {
-          debugPrint('[AUTH] <<< PASSWORD RESET REQUEST SUCCESS');
+          _log('[AUTH] <<< PASSWORD RESET REQUEST SUCCESS');
           return AuthResult(success: true);
         } else {
           final errorMessage = responseData['message']?.toString() ??
                              responseData['msg']?.toString() ??
                              'Gagal mengirim email reset password';
-          debugPrint('[AUTH] <<< PASSWORD RESET REQUEST FAILED: $errorMessage');
+          _log('[AUTH] <<< PASSWORD RESET REQUEST FAILED: $errorMessage');
           return AuthResult.failure(errorMessage);
         }
       } else {
-        debugPrint('[AUTH] ERROR: Unexpected response status ${response.statusCode}');
+        _log('[AUTH] ERROR: Unexpected response status ${response.statusCode}');
         return AuthResult.failure('Gagal mengirim email reset password (Status: ${response.statusCode})');
       }
     } on DioException catch (e) {
-      debugPrint('[AUTH] !!! DIO EXCEPTION in sendPasswordResetEmail !!!');
-      debugPrint('[AUTH] Message: ${e.message}');
-      if (e.response != null) {
-        debugPrint('[AUTH] Status: ${e.response?.statusCode}');
-        debugPrint('[AUTH] Data: ${e.response?.data}');
-      }
+      _log('[AUTH] DIO EXCEPTION in sendPasswordResetEmail: ${e.type} (status: ${e.response?.statusCode})');
 
       String errorMessage = 'Gagal mengirim email reset password';
       if (e.response?.data is Map<String, dynamic>) {
@@ -1208,7 +909,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       }
       return AuthResult.failure(errorMessage);
     } catch (e) {
-      debugPrint('[AUTH] !!! GENERAL EXCEPTION in sendPasswordResetEmail: $e');
+      _log('[AUTH] GENERAL EXCEPTION in sendPasswordResetEmail: ${e.runtimeType}');
       return AuthResult.failure('Gagal mengirim email reset password: ${e.toString()}');
     }
   }
@@ -1219,15 +920,12 @@ class CustomApiAuthProvider implements BaseAuthService {
     required String newPassword,
   }) async {
     try {
-      debugPrint('[AUTH] ============================================');
-      debugPrint('[AUTH] >>> Starting Change Password');
-
       final changePasswordUrl = AppInfo.authResetPasswordUrl;
       if (changePasswordUrl.isEmpty) {
-        debugPrint('[AUTH] ERROR: AUTH_RESET_PASSWORD_URL is empty');
+        _log('[AUTH] ERROR: AUTH_RESET_PASSWORD_URL is empty');
         return AuthResult.failure('URL ubah password belum dikonfigurasi');
       }
-      debugPrint('[AUTH] POST URL: $changePasswordUrl');
+      _log('[AUTH] >>> Starting Change Password: $changePasswordUrl');
 
       final email = _currentUser?.email ?? '';
       final jwt = _currentUser?.jwt;
@@ -1239,7 +937,7 @@ class CustomApiAuthProvider implements BaseAuthService {
         'new_password': newPassword,
         'AUTH_CODE': AppInfo.authKey,
       };
-      debugPrint('[AUTH] Request payload keys: ${payload.keys.toList()}');
+      _log('[AUTH] Request payload keys: ${payload.keys.toList()}');
 
       final dio = Dio();
       final response = await dio.post(
@@ -1256,9 +954,7 @@ class CustomApiAuthProvider implements BaseAuthService {
         data: payload,
       );
 
-      debugPrint('[AUTH] ----------------------------------------');
-      debugPrint('[AUTH] Response Status: ${response.statusCode}');
-      debugPrint('[AUTH] Response Data: ${response.data}');
+      _log('[AUTH] Change password response status: ${response.statusCode}');
 
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         final responseData = response.data as Map<String, dynamic>;
@@ -1268,27 +964,22 @@ class CustomApiAuthProvider implements BaseAuthService {
             responseData['code'] == 200;
 
         if (isSuccess) {
-          debugPrint('[AUTH] <<< CHANGE PASSWORD SUCCESS');
+          _log('[AUTH] <<< CHANGE PASSWORD SUCCESS');
           return AuthResult(success: true);
         } else {
           final errorMessage = responseData['message']?.toString() ??
               responseData['msg']?.toString() ??
               'Gagal mengubah kata sandi';
-          debugPrint('[AUTH] <<< CHANGE PASSWORD FAILED: $errorMessage');
+          _log('[AUTH] <<< CHANGE PASSWORD FAILED: $errorMessage');
           return AuthResult.failure(errorMessage);
         }
       } else {
-        debugPrint('[AUTH] ERROR: Unexpected response status ${response.statusCode}');
+        _log('[AUTH] ERROR: Unexpected response status ${response.statusCode}');
         return AuthResult.failure(
             'Gagal mengubah kata sandi (Status: ${response.statusCode})');
       }
     } on DioException catch (e) {
-      debugPrint('[AUTH] !!! DIO EXCEPTION in changePassword !!!');
-      debugPrint('[AUTH] Message: ${e.message}');
-      if (e.response != null) {
-        debugPrint('[AUTH] Status: ${e.response?.statusCode}');
-        debugPrint('[AUTH] Data: ${e.response?.data}');
-      }
+      _log('[AUTH] DIO EXCEPTION in changePassword: ${e.type} (status: ${e.response?.statusCode})');
 
       String errorMessage = 'Gagal mengubah kata sandi';
       if (e.type == DioExceptionType.connectionTimeout ||
@@ -1304,7 +995,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       }
       return AuthResult.failure(errorMessage);
     } catch (e) {
-      debugPrint('[AUTH] !!! GENERAL EXCEPTION in changePassword: $e');
+      _log('[AUTH] GENERAL EXCEPTION in changePassword: ${e.runtimeType}');
       return AuthResult.failure('Gagal mengubah kata sandi: ${e.toString()}');
     }
   }

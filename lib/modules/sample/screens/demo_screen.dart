@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 /// Main screen for the Demo module
 class DemoScreen extends StatelessWidget {
@@ -18,7 +19,7 @@ class DemoScreen extends StatelessWidget {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         children: [
           // Header
           Card(
@@ -104,7 +105,7 @@ class DemoDetailScreen extends StatelessWidget {
       ),
       body: Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + systemNavBarHeight(context)),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

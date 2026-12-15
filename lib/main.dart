@@ -10,7 +10,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'core/config/app_config.dart';
 import 'core/routes/app_router.dart';
 import 'core/l10n/app_localizations.dart';
-// import 'modules/arrow_sense/lib/l10n/arrow_sense_localizations.dart';
 import 'core/constants/app_info.dart';
 import 'core/services/prefs_service.dart';
 import 'core/services/remote_config_service.dart';
@@ -76,7 +75,10 @@ void main() async {
 
   runApp(
     ProviderScope(
-      overrides: [moduleSessionOverride],
+      overrides: [
+        moduleSessionOverride,
+        ...ModuleRegistry.allProviderOverrides,
+      ],
       child: const SuperApp(),
     ),
   );
@@ -109,7 +111,6 @@ class SuperApp extends ConsumerWidget {
       ],
       localizationsDelegates: const [
         AppLocalizations.delegate,
-        // ArrowSenseLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

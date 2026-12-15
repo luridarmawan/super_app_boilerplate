@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../shared/widgets/system_nav_padding.dart';
 
 /// Maintenance Mode Screen
 /// Tampilan yang muncul saat remote config maintenance_mode = true
@@ -220,7 +221,7 @@ class _MaintenanceModeScreenState extends ConsumerState<MaintenanceModeScreen>
 
             // Version info at bottom
             Positioned(
-              bottom: MediaQuery.of(context).padding.bottom + 24,
+              bottom: systemNavBarHeight(context) + 24,
               left: 0,
               right: 0,
               child: Text(

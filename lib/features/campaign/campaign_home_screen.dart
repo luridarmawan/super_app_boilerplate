@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:chewie/chewie.dart';
 import 'package:video_player/video_player.dart';
-import 'package:palette_generator/palette_generator.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/network/repository/campaign_home_repository.dart';
 
@@ -296,14 +295,13 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
   Future<void> _computeDominantColor(String mediaUrl) async {
     try {
       final provider = CachedNetworkImageProvider(mediaUrl);
-      final palette = await PaletteGenerator.fromImageProvider(
-        provider,
-        size: const Size(100, 100),
-        maximumColorCount: 16,
+      final scheme = await ColorScheme.fromImageProvider(
+        provider: provider,
+        brightness: Brightness.dark,
       );
       if (mounted) {
         setState(() {
-          _dominantColor = palette.dominantColor?.color ?? Colors.black;
+          _dominantColor = scheme.surface;
         });
       }
     } catch (_) {

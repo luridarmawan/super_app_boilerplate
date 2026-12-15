@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:module_interface/module_interface.dart' show SecureSessionStore;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:super_app/core/auth/carik_auth_provider.dart';
 import 'package:super_app/core/auth/token_refresh_service.dart';
@@ -69,6 +71,7 @@ void main() {
   setUp(() async {
     dotenv.testLoad(fileInput: 'APP_NAME=Test App\nCARIK_API_BASE_URL=$_base\n');
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     server = _FakeCarik()
       ..on('GET', '/v1/auth/csrf-token', 200, {
         'success': true,
@@ -100,10 +103,11 @@ void main() {
     expect(user.isEmailVerified, isTrue);
     expect(auth.accessToken, 'tok-1');
 
-    // Disimpan di kunci yang dibaca TokenRefreshService dan modul.
+    // Profil disimpan tanpa JWT di SharedPreferences; token disimpan di SecureSessionStore.
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString('app_saved_user')!) as Map<String, dynamic>;
-    expect(saved['jwt'], 'tok-1');
+    expect(saved['jwt'], isNull);
+    expect(await SecureSessionStore.instance.readAuthToken(), 'tok-1');
   });
 
   test('server errors surface their message; 2FA accounts are refused clearly', () async {

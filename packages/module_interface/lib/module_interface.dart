@@ -2,6 +2,7 @@
 export 'src/module_base.dart';
 export 'src/navigation_item.dart';
 export 'src/quick_action_item.dart';
+export 'src/secure_session_store.dart';
 export 'src/session.dart';
 export 'src/token_refresh_service.dart';
 export 'src/odoo/odoo_api.dart';

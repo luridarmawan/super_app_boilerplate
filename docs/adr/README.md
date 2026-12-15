@@ -1,8 +1,8 @@
-# Architecture Decision Records — OSA (aplikasi utama)
+# Architecture Decision Records — Super App Boilerplate
 
-Catatan keputusan arsitektur untuk aplikasi induk OSA (`super_app`). Setiap ADR merekam **konteks** yang melatarbelakangi keputusan, **keputusan** itu sendiri, **konsekuensi** yang ditanggung (positif maupun biayanya), dan **alternatif** yang ditolak.
+Catatan keputusan arsitektur untuk aplikasi induk Super App Boilerplate (`super_app`). Setiap ADR merekam **konteks** yang melatarbelakangi keputusan, **keputusan** itu sendiri, **konsekuensi** yang ditanggung (positif maupun biayanya), dan **alternatif** yang ditolak.
 
-> ADR untuk modul **Arrow Sense** berada terpisah di [`modules/arrow_sense/docs/adr/`](../../modules/arrow_sense/docs/adr/README.md), karena modul itu dikembangkan sebagai repo tersendiri.
+> ADR untuk modul eksternal disimpan di masing-masing repositori modul (mis. `modules/<nama_modul>/docs/adr/`).
 
 ## Daftar
 
@@ -36,6 +36,6 @@ Catatan keputusan arsitektur untuk aplikasi induk OSA (`super_app`). Setiap ADR 
 
 ## Bacaan pendamping
 
-- [`BRIEF.md`](../../BRIEF.md) — sumber tunggal kebenaran untuk produk
+- [`README.md`](../../README.md) — panduan cepat dan ringkasan fitur boilerplate
 - [`docs/SuperApp-Architecture.md`](../SuperApp-Architecture.md) — gambaran arsitektur menyeluruh
 - [`docs/Modular.md`](../Modular.md) dan [`docs/SubModule.md`](../SubModule.md) — sistem modul

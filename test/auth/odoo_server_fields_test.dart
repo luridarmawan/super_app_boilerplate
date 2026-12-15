@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_interface/module_interface.dart';
@@ -45,6 +46,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'odoo_server': jsonEncode({'baseUrl': 'https://erp.example.id', 'database': 'alpha'}),
     });
+    FlutterSecureStorage.setMockInitialValues({});
     final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = _Odoo();
     final client = OdooClient(dio: dio, baseUrl: '', database: '', version: 'auto', customServer: true);
     OdooClient.instance = client;
