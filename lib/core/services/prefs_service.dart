@@ -127,10 +127,19 @@ class PrefsService {
     return hoursSinceLastOpen >= delayHours;
   }
 
+  bool _appOpenRecorded = false;
+
   /// Call this when splash screen is shown or skipped (updates counters)
   Future<void> recordAppOpen() async {
     await incrementSplashOpenCount();
     await updateLastOpenedTime();
+  }
+
+  /// Record app open at most once per app session.
+  Future<void> recordAppOpenOnce() async {
+    if (_appOpenRecorded) return;
+    _appOpenRecorded = true;
+    await recordAppOpen();
   }
 }
 

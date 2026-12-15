@@ -127,7 +127,7 @@ make build
 - [x] Tambahkan localization strings untuk multi-bahasa (lihat `docs/LOCALIZATION.md`)
 - [x] Network Layer dengan Dio + Retrofit (lihat `docs/API.md`)
 - [x] Implementasi persistent storage untuk settings (menggunakan SharedPreferences)
-- [ ] Tambahkan unit tests dan widget tests
+- [x] Tambahkan unit tests dan widget tests
 - [x] Implementasi push notifications (lihat `docs/Notification.md`)
 - [x] Implementasi remote config (lihat `docs/Remote-Config.md`)
 - [ ] Tambahkan analytics

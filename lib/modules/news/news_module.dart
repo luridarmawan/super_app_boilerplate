@@ -5,6 +5,7 @@ import '../../../core/constants/app_info.dart';
 import '../module_base.dart';
 import '../navigation_item.dart';
 import '../quick_action_item.dart';
+import 'screens/article_screen.dart';
 import 'screens/news_screen.dart';
 import 'widgets/news_dashboard_card.dart';
 
@@ -36,6 +37,14 @@ class NewsModule extends BaseModule {
       path: '/news',
       name: 'news',
       builder: (context, state) => const NewsScreen(),
+    ),
+    GoRoute(
+      path: '/article/:slug',
+      name: 'article_detail',
+      builder: (context, state) {
+        final slug = state.pathParameters['slug'] ?? '';
+        return ArticleScreen(slug: slug);
+      },
     ),
   ];
 

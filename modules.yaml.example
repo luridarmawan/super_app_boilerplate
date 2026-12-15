@@ -11,6 +11,12 @@
 # Each developer can have their own module configuration.
 
 modules:
+  # Example external module (official Super App Module demo)
+  # - name: super_module
+  #   url: https://github.com/luridarmawan/super_app_module.git
+  #   branch: main
+  #   enabled: true
+
   # Example module with SSH URL
   # - name: sales_module
   #   url: git@github.com:company/sales-module.git

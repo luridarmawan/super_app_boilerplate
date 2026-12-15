@@ -21,7 +21,6 @@ import '../../shared/info/tos_screen.dart';
 import '../../shared/info/privacy_screen.dart';
 import '../../features/maintenance/maintenance_mode_screen.dart';
 import '../../features/dashboard/screens/quick_actions_manager_screen.dart';
-import '../../modules/news/screens/article_screen.dart';
 
 // Modular Architecture
 import '../../modules/module_registry.dart';
@@ -113,8 +112,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       (!prefsService.isLoggedIn ||
           prefsService.shouldShowSplash(AppInfo.splashShowCount, AppInfo.splashDelayHours));
 
-  // Record this app open (update counters and last opened time)
-  prefsService.recordAppOpen();
+  // Record this app open asynchronously after initial splash evaluation (once per session)
+  Future.microtask(prefsService.recordAppOpenOnce);
 
   // Determine initial location
   String initialLocation;
@@ -301,14 +300,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.quickActions,
         builder: (context, state) => const QuickActionsManagerScreen(),
-      ),
-      GoRoute(
-        path: '/article/:slug',
-        name: 'article_detail',
-        builder: (context, state) {
-          final slug = state.pathParameters['slug'] ?? '';
-          return ArticleScreen(slug: slug);
-        },
       ),
 
       // ============================================

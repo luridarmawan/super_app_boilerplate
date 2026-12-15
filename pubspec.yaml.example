@@ -111,11 +111,10 @@ dependencies:
     path: packages/module_interface
 
   # External Modules (from modules/ folder) - Example
+  # Example repo: https://github.com/luridarmawan/super_app_module
   # Uncomment after cloning via `dart run tool/sync_modules.dart`
   # super_module:
   #   path: modules/super_module
-
-  palette_generator: ^0.3.3+7
 
   # Material & Cupertino (dipisah dari Flutter SDK sejak 3.47)
   material_ui: ^1.11.1

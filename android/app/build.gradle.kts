@@ -5,8 +5,12 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android Gradle plugin (Kotlin is built in).
     id("dev.flutter.flutter-gradle-plugin")
-    // Required for Firebase (processes google-services.json → values.xml)
-    id("com.google.gms.google-services")
+}
+
+// Apply Firebase Google Services only when google-services.json is present,
+// so fresh clones with Firebase disabled can build Android without a dummy file.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 
