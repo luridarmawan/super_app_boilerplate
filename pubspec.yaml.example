@@ -111,8 +111,9 @@ dependencies:
     path: packages/module_interface
 
   # External Modules (from modules/ folder) - Example
-  super_module:
-    path: modules/super_module
+  # Uncomment after cloning via `dart run tool/sync_modules.dart`
+  # super_module:
+  #   path: modules/super_module
 
   palette_generator: ^0.3.3+7
 
