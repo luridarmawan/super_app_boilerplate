@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,56 @@ class AppRoutes {
   static const String tos = '/tos';
   static const String privacy = '/privacy';
   static const String quickActions = '/quick-actions';
+
+  /// Routes accessible without an active login session.
+  static const Set<String> publicRoutes = {
+    splash,
+    campaignHome,
+    maintenance,
+    login,
+    register,
+    forgotPassword,
+    tos,
+    privacy,
+  };
+}
+
+/// Global auth-guard resolver for [GoRouter].
+///
+/// - Unauthenticated users may only access [AppRoutes.publicRoutes] (plus any
+///   module routes explicitly registered with `requiresAuth: false`). All other
+///   routes — including `/dashboard`, `/settings`, `/profile`, `/quick-actions`,
+///   `/article/:slug`, and protected module routes — redirect to [AppRoutes.login].
+/// - Authenticated users visiting `/login` or `/register` redirect to
+///   [AppRoutes.dashboard].
+@visibleForTesting
+String? resolveAppRedirect({
+  required String location,
+  required bool isLoggedIn,
+  Iterable<String> publicModuleRoutes = const [],
+}) {
+  final path = Uri.tryParse(location)?.path ?? location;
+
+  if (!isLoggedIn) {
+    if (AppRoutes.publicRoutes.contains(path)) {
+      return null;
+    }
+    for (final route in publicModuleRoutes) {
+      if (route.isEmpty || route == '/') continue;
+      final normalized =
+          route.endsWith('/') ? route.substring(0, route.length - 1) : route;
+      if (path == normalized || path.startsWith('$normalized/')) {
+        return null;
+      }
+    }
+    return AppRoutes.login;
+  }
+
+  if (path == AppRoutes.login || path == AppRoutes.register) {
+    return AppRoutes.dashboard;
+  }
+
+  return null;
 }
 
 /// Global navigator key untuk navigasi dari non-widget context
@@ -85,7 +136,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     // Start based on splash logic and auth state
     initialLocation: initialLocation,
-    debugLogDiagnostics: true,
+    debugLogDiagnostics: kDebugMode,
+    // Global auth guard across all core and module routes
+    redirect: (context, state) {
+      return resolveAppRedirect(
+        location: state.uri.path,
+        isLoggedIn: prefsService.isLoggedIn,
+        publicModuleRoutes: ModuleRegistry.publicMenuItems.map((item) => item.route),
+      );
+    },
     routes: [
       // Splash Screen
       GoRoute(
@@ -160,13 +219,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           onRegisterTap: () => context.push(AppRoutes.register),
           onForgotPasswordTap: () => context.push(AppRoutes.forgotPassword),
         ),
-        redirect: (context, state) {
-          // Use cached PrefsService (synchronous)
-          if (prefsService.isLoggedIn) {
-            return AppRoutes.dashboard;
-          }
-          return null;
-        },
       ),
       GoRoute(
         path: AppRoutes.register,
@@ -199,13 +251,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           onHelpTap: () => context.push(AppRoutes.help),
           // onLogoutTap handled internally by MainDashboard
         ),
-        redirect: (context, state) {
-          // Protect dashboard - use cached PrefsService (synchronous)
-          if (!prefsService.isLoggedIn) {
-            return AppRoutes.login;
-          }
-          return null;
-        },
       ),
 
       // Settings

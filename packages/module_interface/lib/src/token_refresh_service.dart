@@ -24,6 +24,12 @@ class TokenRefreshService {
 
   TokenRefreshService._internal();
 
+  static void _log(String message) {
+    if (kDebugMode) {
+      debugPrint(message);
+    }
+  }
+
   // Refresh yang sedang berjalan; pemanggil lain ikut menunggu hasil yang sama.
   Future<String?>? _inFlight;
 
@@ -92,8 +98,7 @@ class TokenRefreshService {
   }
 
   Future<String?> _refresh(String? currentJwt) async {
-    debugPrint('[TOKEN-REFRESH] ============================================');
-    debugPrint('[TOKEN-REFRESH] >>> Starting Token Refresh');
+    _log('[TOKEN-REFRESH] >>> Starting Token Refresh');
 
     try {
       // Jika currentJwt tidak diberikan, ambil dari SharedPreferences
@@ -103,7 +108,7 @@ class TokenRefreshService {
       }
 
       if (jwt == null || jwt.isEmpty) {
-        debugPrint('[TOKEN-REFRESH] ERROR: No current JWT token to refresh');
+        _log('[TOKEN-REFRESH] ERROR: No current JWT token to refresh');
         return null;
       }
 
@@ -111,28 +116,28 @@ class TokenRefreshService {
       if (handler != null) {
         final newJwt = await handler(jwt);
         if (newJwt == null || newJwt.isEmpty) {
-          debugPrint('[TOKEN-REFRESH] Provider refresh failed');
+          _log('[TOKEN-REFRESH] Provider refresh failed');
           return null;
         }
         await _updateStoredToken(newJwt);
         _onTokenRefreshed?.call(newJwt);
-        debugPrint('[TOKEN-REFRESH] <<< Token refresh SUCCESS (provider)');
+        _log('[TOKEN-REFRESH] <<< Token refresh SUCCESS (provider)');
         return newJwt;
       }
 
       // Get refresh URL - prioritize custom config, then env variable
-      String refreshUrl = _customRefreshUrl ?? '';
-      if (refreshUrl.isEmpty) {
-        refreshUrl = dotenv.env['AUTH_TOKEN_REFRESH_URL'] ?? '';
+      String refreshUrlTemplate = _customRefreshUrl ?? '';
+      if (refreshUrlTemplate.isEmpty) {
+        refreshUrlTemplate = dotenv.env['AUTH_TOKEN_REFRESH_URL'] ?? '';
       }
 
-      if (refreshUrl.isEmpty) {
-        debugPrint('[TOKEN-REFRESH] ERROR: AUTH_TOKEN_REFRESH_URL not configured');
+      if (refreshUrlTemplate.isEmpty) {
+        _log('[TOKEN-REFRESH] ERROR: AUTH_TOKEN_REFRESH_URL not configured');
         return null;
       }
 
-      // Replace {JWT} placeholder with actual token
-      refreshUrl = refreshUrl.replaceAll('{JWT}', jwt);
+      // Replace {JWT} placeholder with actual token (never log the substituted URL)
+      final refreshUrl = refreshUrlTemplate.replaceAll('{JWT}', jwt);
 
       // Get method - prioritize custom config, then env variable
       String method = _customRefreshMethod ?? '';
@@ -141,8 +146,7 @@ class TokenRefreshService {
       }
       method = method.toUpperCase();
 
-      debugPrint('[TOKEN-REFRESH] URL: $refreshUrl');
-      debugPrint('[TOKEN-REFRESH] Method: $method');
+      _log('[TOKEN-REFRESH] $method $refreshUrlTemplate');
 
       final dio = Dio();
       Response response;
@@ -168,8 +172,7 @@ class TokenRefreshService {
         );
       }
 
-      debugPrint('[TOKEN-REFRESH] Response Status: ${response.statusCode}');
-      debugPrint('[TOKEN-REFRESH] Response Data: ${response.data}');
+      _log('[TOKEN-REFRESH] Response Status: ${response.statusCode}');
 
       if (response.statusCode == 200 && response.data != null) {
         final responseData = response.data as Map<String, dynamic>;
@@ -187,7 +190,7 @@ class TokenRefreshService {
             responseData['access_token']?.toString();
 
         if (newJwt != null && newJwt.isNotEmpty) {
-          debugPrint('[TOKEN-REFRESH] New JWT obtained (${newJwt.length} chars)');
+          _log('[TOKEN-REFRESH] New JWT obtained (${newJwt.length} chars)');
 
           // Update stored token
           await _updateStoredToken(newJwt);
@@ -197,30 +200,24 @@ class TokenRefreshService {
             _onTokenRefreshed!(newJwt);
           }
 
-          debugPrint('[TOKEN-REFRESH] <<< Token refresh SUCCESS');
-          debugPrint('[TOKEN-REFRESH] ============================================');
+          _log('[TOKEN-REFRESH] <<< Token refresh SUCCESS');
           return newJwt;
         }
       }
 
-      debugPrint('[TOKEN-REFRESH] ERROR: Failed to extract new JWT from response');
+      _log('[TOKEN-REFRESH] ERROR: Failed to extract new JWT from response');
       return null;
     } on DioException catch (e) {
-      debugPrint('[TOKEN-REFRESH] DIO ERROR: ${e.type}');
-      debugPrint('[TOKEN-REFRESH] Message: ${e.message}');
-      if (e.response != null) {
-        debugPrint('[TOKEN-REFRESH] Status: ${e.response?.statusCode}');
-        debugPrint('[TOKEN-REFRESH] Data: ${e.response?.data}');
-      }
+      _log('[TOKEN-REFRESH] DIO ERROR: ${e.type} (status: ${e.response?.statusCode})');
 
       // Detect permanent auth failure: JWT too old to be refreshed
       if (_isAuthExpiredPermanently(e)) {
-        debugPrint('[TOKEN-REFRESH] TOKEN EXPIRED PERMANENTLY - triggering auto-logout');
+        _log('[TOKEN-REFRESH] TOKEN EXPIRED PERMANENTLY - triggering auto-logout');
         _onAuthExpired?.call();
       }
       return null;
     } catch (e) {
-      debugPrint('[TOKEN-REFRESH] ERROR: $e');
+      _log('[TOKEN-REFRESH] ERROR: ${e.runtimeType}');
       return null;
     }
   }
@@ -269,7 +266,7 @@ class TokenRefreshService {
       }
       return null;
     } catch (e) {
-      debugPrint('[TOKEN-REFRESH] Error getting stored JWT: $e');
+      _log('[TOKEN-REFRESH] Error getting stored JWT: ${e.runtimeType}');
       return null;
     }
   }
@@ -284,10 +281,10 @@ class TokenRefreshService {
         final userMap = jsonDecode(savedUserJson) as Map<String, dynamic>;
         userMap['jwt'] = newJwt;
         await prefs.setString('app_saved_user', jsonEncode(userMap));
-        debugPrint('[TOKEN-REFRESH] Stored token updated in SharedPreferences');
+        _log('[TOKEN-REFRESH] Stored token updated in SharedPreferences');
       }
     } catch (e) {
-      debugPrint('[TOKEN-REFRESH] Error updating stored token: $e');
+      _log('[TOKEN-REFRESH] Error updating stored token: ${e.runtimeType}');
     }
   }
 }

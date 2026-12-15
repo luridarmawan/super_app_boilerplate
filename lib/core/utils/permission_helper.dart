@@ -3,21 +3,21 @@ import 'package:permission_handler/permission_handler.dart';
 /// Helper class for managing app permissions
 class PermissionHelper {
   
-  /// Request storage permission
-  /// Returns true if permission is granted
+  /// Request storage permission (scoped storage; avoids MANAGE_EXTERNAL_STORAGE).
+  /// Returns true if permission is granted.
   static Future<bool> requestStoragePermission() async {
     final status = await Permission.storage.request();
-    
+
     if (status.isGranted) {
       return true;
     }
-    
-    // For Android 11+ (API 30+), use manageExternalStorage
-    if (status.isDenied) {
-      final manageStatus = await Permission.manageExternalStorage.request();
-      return manageStatus.isGranted;
+
+    // For Android 13+ (API 33+), fall back to scoped media photos permission.
+    if (status.isDenied || status.isPermanentlyDenied) {
+      final photosStatus = await Permission.photos.request();
+      return photosStatus.isGranted;
     }
-    
+
     return false;
   }
 
@@ -79,8 +79,8 @@ class PermissionHelper {
 
   /// Check if storage permission is granted
   static Future<bool> hasStoragePermission() async {
-    return await Permission.storage.isGranted || 
-           await Permission.manageExternalStorage.isGranted;
+    return await Permission.storage.isGranted ||
+           await Permission.photos.isGranted;
   }
 
   /// Check if camera permission is granted
