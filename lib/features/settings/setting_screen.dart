@@ -6,6 +6,7 @@ import '../../core/config/app_config.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../shared/widgets/system_nav_padding.dart';
 
 /// Setting Screen - Pengaturan bahasa, template, dan konfigurasi lainnya
 /// Menggunakan lokalisasi multi-bahasa
@@ -32,7 +33,7 @@ class SettingScreen extends ConsumerWidget {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         children: [
           // Appearance Section
           _buildSectionHeader(context, l10n.appearance),

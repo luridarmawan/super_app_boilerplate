@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:super_app/core/l10n/app_localizations.dart';
 import 'package:super_app/core/config/app_config.dart';
 import 'package:super_app/core/network/api_client.dart';
+import 'package:super_app/shared/widgets/system_nav_padding.dart';
 
 /// Help & Report Screen
 class HelpScreen extends ConsumerStatefulWidget {
@@ -35,7 +36,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         children: [
           // Search Box
           TextField(

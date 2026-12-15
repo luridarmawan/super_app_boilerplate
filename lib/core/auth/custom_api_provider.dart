@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 import 'auth_interface.dart';
 import 'token_refresh_service.dart';
+import 'wordpress_jwt_helper.dart';
 import '../constants/app_info.dart';
 import '../routes/app_router.dart';
 
@@ -32,6 +32,7 @@ class CustomApiAuthProvider implements BaseAuthService {
   // Configuration
   final String? baseUrl;
   final Map<String, String>? headers;
+  final bool enableWordPressIntegration;
 
   // Google Sign-In instance (singleton in v7.x)
   GoogleSignIn get _googleSignIn => GoogleSignIn.instance;
@@ -43,26 +44,6 @@ class CustomApiAuthProvider implements BaseAuthService {
     }
   }
 
-  /// Generate a cryptographically secure random password for OAuth auto-registered users.
-  static String _generateSecurePassword({int length = 24}) {
-    const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const lower = 'abcdefghijklmnopqrstuvwxyz';
-    const digits = '0123456789';
-    const symbols = '!@#\$%^&*()-_=+';
-    const all = '$upper$lower$digits$symbols';
-    final random = Random.secure();
-
-    final chars = <String>[
-      upper[random.nextInt(upper.length)],
-      lower[random.nextInt(lower.length)],
-      digits[random.nextInt(digits.length)],
-      symbols[random.nextInt(symbols.length)],
-      for (var i = 4; i < length; i++) all[random.nextInt(all.length)],
-    ];
-    chars.shuffle(random);
-    return chars.join();
-  }
-
   // SharedPreferences keys
   static const String _savedUserKey = 'app_saved_user';
   static const String _isLoggedInKey = 'app_is_logged_in';
@@ -70,6 +51,7 @@ class CustomApiAuthProvider implements BaseAuthService {
   CustomApiAuthProvider({
     this.baseUrl,
     this.headers,
+    this.enableWordPressIntegration = false,
   }) {
     _currentUser = null;
     _authStateController.add(null);
@@ -115,99 +97,21 @@ class CustomApiAuthProvider implements BaseAuthService {
     }
   }
 
-  /// Helper untuk mendeteksi apakah API menggunakan WordPress
-  /// Berdasarkan apakah URL mengandung "/wp-json/" atau "rest_route=/jwt-login" atau "rest_route=/simple-jwt-login"
-  bool _isWordPressApi(String url) {
-    return url.contains('/wp-json/') ||
-           url.contains('rest_route=/jwt-login') ||
-           url.contains('rest_route=/simple-jwt-login');
-  }
+  bool _shouldUseWordPress(String url) =>
+      enableWordPressIntegration || WordPressJwtHelper.isWordPressApi(url);
 
-  /// Mendapatkan base URL dari login URL untuk WordPress API
-  /// Contoh: "https://example.com/wp-json/jwt-login/v1/auth" -> "https://example.com"
-  String _getWordPressBaseUrl(String loginUrl) {
-    final wpJsonIndex = loginUrl.indexOf('/wp-json/');
-    if (wpJsonIndex > 0) {
-      return loginUrl.substring(0, wpJsonIndex);
-    }
-    return loginUrl;
-  }
+  Future<void> _enrichWordPressProfileIfApplicable(String sourceUrl) async {
+    final user = _currentUser;
+    final jwt = user?.jwt;
+    if (user == null || jwt == null || jwt.isEmpty) return;
+    if (!_shouldUseWordPress(sourceUrl)) return;
 
-  /// Fetch user profile dari WordPress REST API
-  /// Endpoint: /wp-json/wp/v2/users/me
-  /// Response fields: id, name, avatar_urls.48
-  Future<void> _fetchWordPressUserProfile(String jwt) async {
-    try {
-      final loginUrl = AppInfo.authLoginUrl;
-      final baseUrl = _getWordPressBaseUrl(loginUrl);
-      final userMeUrl = '$baseUrl/wp-json/wp/v2/users/me';
-
-      _log('[AUTH-WP] Fetching WordPress user profile: $userMeUrl');
-
-      final dio = Dio();
-      final response = await dio.get(
-        userMeUrl,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $jwt',
-            'Accept': 'application/json',
-            ...?headers,
-          },
-        ),
-      );
-
-      _log('[AUTH-WP] Response Status: ${response.statusCode}');
-
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final wpData = response.data as Map<String, dynamic>;
-
-        // Extract data dari WordPress user profile
-        // Mapping:
-        // - id -> uid
-        // - name -> displayName
-        // - avatar_urls.48 -> photoUrl
-        final wpUserId = wpData['id']?.toString();
-        final wpDisplayName = wpData['name']?.toString();
-        String? wpAvatarUrl;
-
-        // Extract avatar URL dari avatar_urls.48
-        if (wpData['avatar_urls'] is Map<String, dynamic>) {
-          final avatarUrls = wpData['avatar_urls'] as Map<String, dynamic>;
-          wpAvatarUrl = avatarUrls['48']?.toString() ??
-                        avatarUrls['96']?.toString() ??
-                        avatarUrls['24']?.toString();
-        }
-
-        // Update current user dengan data dari WordPress
-        if (_currentUser != null) {
-          // Jika user login via Google dan sudah punya photo URL dari Google,
-          // jangan overwrite dengan WordPress Gravatar avatar
-          final shouldKeepGooglePhoto = _currentUser!.isGoogleLogin &&
-              _currentUser!.photoUrl != null &&
-              _currentUser!.photoUrl!.isNotEmpty;
-
-          final finalPhotoUrl = shouldKeepGooglePhoto
-              ? _currentUser!.photoUrl  // Keep Google profile photo
-              : (wpAvatarUrl ?? _currentUser!.photoUrl);  // Use WP avatar
-
-          _currentUser = _currentUser!.copyWith(
-            uid: wpUserId ?? _currentUser!.uid,
-            displayName: wpDisplayName ?? _currentUser!.displayName,
-            photoUrl: finalPhotoUrl,
-          );
-
-          _log('[AUTH-WP] Updated user with WordPress profile (uid: ${_currentUser!.uid})');
-        }
-      } else {
-        _log('[AUTH-WP] WARNING: Could not fetch WordPress user profile (status: ${response.statusCode})');
-      }
-    } on DioException catch (e) {
-      _log('[AUTH-WP] DIO ERROR fetching WordPress user profile: ${e.type} (status: ${e.response?.statusCode})');
-      // Non-fatal error, jangan throw exception
-    } catch (e) {
-      _log('[AUTH-WP] ERROR fetching WordPress user profile: $e');
-      // Non-fatal error, jangan throw exception
-    }
+    _currentUser = await WordPressJwtHelper.enrichProfileFromWordPress(
+      user: user,
+      jwt: jwt,
+      sourceUrl: sourceUrl,
+      headers: headers,
+    );
   }
 
   Future<void> _initGoogleSignIn() async {
@@ -443,10 +347,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       );
 
       // Jika WordPress API terdeteksi, fetch user profile untuk data yang lebih lengkap
-      if (_isWordPressApi(loginUrl) && _currentUser!.jwt != null) {
-        _log('[AUTH] WordPress API detected, fetching user profile...');
-        await _fetchWordPressUserProfile(_currentUser!.jwt!);
-      }
+      await _enrichWordPressProfileIfApplicable(loginUrl);
 
       // Save user after successful login (dan setelah WordPress profile di-fetch jika applicable)
       await _saveUser(_currentUser!);
@@ -619,9 +520,7 @@ class CustomApiAuthProvider implements BaseAuthService {
         jwt: jwt,
       );
 
-      if (_isWordPressApi(registerUrl) && _currentUser!.jwt != null) {
-        await _fetchWordPressUserProfile(_currentUser!.jwt!);
-      }
+      await _enrichWordPressProfileIfApplicable(registerUrl);
 
       await _saveUser(_currentUser!);
       _authStateController.add(_currentUser);
@@ -651,118 +550,6 @@ class CustomApiAuthProvider implements BaseAuthService {
     } catch (e) {
       _log('[AUTH-REG] ERROR: ${e.runtimeType}');
       return AuthResult.failure('Registrasi gagal: ${e.toString()}');
-    }
-  }
-
-  /// Register user baru via Simple JWT Login Register API
-  /// Digunakan untuk auto-create user saat Google Sign-In jika user belum terdaftar
-  /// Endpoint: AppInfo.authRegisterUrl (AUTH_REGISTER_URL di .env)
-  /// Docs: https://simplejwtlogin.com/docs/register-user
-  ///
-  /// Returns JWT token jika registrasi berhasil dan plugin di-setting "Force login after register"
-  /// Returns null jika registrasi gagal
-  Future<String?> _registerUserForGoogle({
-    required String email,
-    String? displayName,
-    String? firstName,
-    String? lastName,
-    String? photoUrl,
-  }) async {
-    try {
-      final registerUrl = AppInfo.authRegisterUrl;
-      if (registerUrl.isEmpty) {
-        _log('[GAUTH-REG] ERROR: AUTH_REGISTER_URL is empty');
-        return null;
-      }
-
-      _log('[GAUTH-REG] >>> Auto-registering new user via $registerUrl');
-
-      // Generate a cryptographically secure random password for Google OAuth users.
-      // User logs in via Google OAuth, so this password is never used directly.
-      final randomPassword = _generateSecurePassword();
-
-      // Build request payload sesuai dokumentasi Simple JWT Login
-      // Required: email, password
-      // Optional: display_name, first_name, last_name, nickname, user_login
-      final Map<String, dynamic> payload = {
-        'email': email,
-        'password': randomPassword,
-        'AUTH_CODE': AppInfo.authKey,
-      };
-
-      // Tambahkan optional fields jika tersedia
-      if (displayName != null && displayName.isNotEmpty) {
-        payload['display_name'] = displayName;
-        payload['nickname'] = displayName;
-      }
-
-      // Parse first_name dan last_name dari displayName jika tidak diberikan
-      final effectiveFirstName = firstName ?? (displayName?.split(' ').first);
-      final effectiveLastName = lastName ?? (displayName != null && displayName.contains(' ')
-          ? displayName.split(' ').skip(1).join(' ')
-          : null);
-
-      if (effectiveFirstName != null && effectiveFirstName.isNotEmpty) {
-        payload['first_name'] = effectiveFirstName;
-      }
-      if (effectiveLastName != null && effectiveLastName.isNotEmpty) {
-        payload['last_name'] = effectiveLastName;
-      }
-
-      // User login menggunakan bagian sebelum @ dari email
-      payload['user_login'] = email.split('@').first;
-
-      _log('[GAUTH-REG] Payload keys: ${payload.keys.toList()}');
-
-      final dio = Dio();
-      final response = await dio.post(
-        registerUrl,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            ...?headers,
-          },
-          contentType: 'application/json',
-          // Don't throw on non-2xx status codes, handle manually
-          validateStatus: (status) => status != null && status < 500,
-        ),
-        data: payload,
-      );
-
-      _log('[GAUTH-REG] Response Status: ${response.statusCode}');
-
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        final responseData = response.data as Map<String, dynamic>;
-
-        // Check if registration was successful
-        // Response format: { success: true, id: ..., message: "...", user: {...}, jwt: "..." }
-        if (responseData['success'] == true) {
-          _log('[GAUTH-REG] <<< User registered successfully (id: ${responseData['id']})');
-
-          // Return JWT jika tersedia (jika plugin di-set "Force login after register")
-          final jwt = responseData['jwt']?.toString();
-          if (jwt != null && jwt.isNotEmpty) {
-            _log('[GAUTH-REG] JWT received (${jwt.length} chars)');
-          }
-          return jwt;
-        } else {
-          final errorMsg = responseData['message']?.toString() ??
-              (responseData['data'] is Map ? responseData['data']['message']?.toString() : null) ??
-              'Registration failed';
-          _log('[GAUTH-REG] ERROR: $errorMsg');
-          return null;
-        }
-      } else {
-        _log('[GAUTH-REG] ERROR: Unexpected response status ${response.statusCode}');
-        return null;
-      }
-    } on DioException catch (e) {
-      _log('[GAUTH-REG] DIO ERROR: ${e.type} (status: ${e.response?.statusCode})');
-      return null;
-    } catch (e) {
-      _log('[GAUTH-REG] ERROR: ${e.runtimeType}');
-      return null;
     }
   }
 
@@ -891,8 +678,7 @@ class CustomApiAuthProvider implements BaseAuthService {
         _log('[GAUTH] First attempt failed: status ${e.response?.statusCode}');
 
         // Cek apakah error ini menunjukkan user belum terdaftar
-        // Biasanya status 403, 404, atau 400 dengan pesan terkait user tidak ditemukan
-        final shouldAutoRegister = _shouldAttemptAutoRegister(e);
+        final shouldAutoRegister = WordPressJwtHelper.shouldAttemptAutoRegister(e);
 
         if (!shouldAutoRegister) {
           // Re-throw jika bukan masalah user tidak terdaftar
@@ -901,11 +687,11 @@ class CustomApiAuthProvider implements BaseAuthService {
 
         _log('[GAUTH] User not found, attempting auto-registration...');
 
-        // Auto-register user
-        final regJwt = await _registerUserForGoogle(
+        // Auto-register user via Simple JWT Login helper
+        final regJwt = await WordPressJwtHelper.registerUserForGoogle(
           email: googleUser.email,
           displayName: googleUser.displayName,
-          photoUrl: googleUser.photoUrl,
+          headers: headers,
         );
 
         if (regJwt != null) {
@@ -935,10 +721,7 @@ class CustomApiAuthProvider implements BaseAuthService {
             );
 
             // Fetch WordPress profile if applicable
-            if (_isWordPressApi(apiUrl) && _currentUser!.jwt != null) {
-              _log('[GAUTH] WordPress API detected, fetching user profile...');
-              await _fetchWordPressUserProfile(_currentUser!.jwt!);
-            }
+            await _enrichWordPressProfileIfApplicable(apiUrl);
 
             await _saveUser(_currentUser!);
             _authStateController.add(_currentUser);
@@ -976,10 +759,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       );
 
       // Jika WordPress API terdeteksi, fetch user profile untuk data yang lebih lengkap
-      if (_isWordPressApi(apiUrl) && _currentUser!.jwt != null) {
-        _log('[GAUTH] WordPress API detected, fetching user profile...');
-        await _fetchWordPressUserProfile(_currentUser!.jwt!);
-      }
+      await _enrichWordPressProfileIfApplicable(apiUrl);
 
       // Simpan user setelah login Google berhasil (dan setelah WordPress profile di-fetch jika applicable)
       await _saveUser(_currentUser!);
@@ -1014,96 +794,6 @@ class CustomApiAuthProvider implements BaseAuthService {
       }
       return AuthResult.failure('Login Google gagal: ${e.toString()}');
     }
-  }
-
-  /// Menentukan apakah error dari OAuth verification menunjukkan user belum terdaftar
-  /// sehingga perlu auto-register
-  ///
-  /// Simple JWT Login response format ketika gagal:
-  /// { "success": false, "data": { "message": "Wrong user credentials.", "errorCode": 74 } }
-  bool _shouldAttemptAutoRegister(DioException e) {
-    final statusCode = e.response?.statusCode;
-    final responseData = e.response?.data;
-
-    _log('[GAUTH] Checking if auto-register should be attempted (status: $statusCode)');
-
-    // Status codes yang menunjukkan user tidak ditemukan
-    // 403: Forbidden (user not found in WP)
-    // 404: Not found
-    // 400: Bad request (bisa berarti user tidak ada)
-    if (statusCode == null) return false;
-
-    // Jika status code 5xx, jangan coba register (server error)
-    if (statusCode >= 500) return false;
-
-    // Cek pesan error untuk memastikan ini masalah user tidak ditemukan
-    if (responseData is Map<String, dynamic>) {
-      // Extract error message - handle nested Simple JWT Login format
-      // Format: { success: false, data: { message: "...", errorCode: N } }
-      String message = '';
-      int? errorCode;
-
-      // Cek nested data.message (format Simple JWT Login)
-      if (responseData['data'] is Map<String, dynamic>) {
-        final dataMap = responseData['data'] as Map<String, dynamic>;
-        message = dataMap['message']?.toString().toLowerCase() ?? '';
-        errorCode = dataMap['errorCode'] is int
-            ? dataMap['errorCode'] as int
-            : int.tryParse(dataMap['errorCode']?.toString() ?? '');
-      }
-
-      // Fallback ke root level message jika nested message kosong
-      if (message.isEmpty) {
-        message = (responseData['message']?.toString() ??
-                   responseData['msg']?.toString() ??
-                   responseData['error']?.toString() ??
-                   '')
-            .toLowerCase();
-      }
-
-      _log('[GAUTH] Auto-register check (errorCode: $errorCode)');
-
-      // Simple JWT Login errorCode 74 = "Wrong user credentials"
-      // Ini terjadi ketika user tidak ditemukan di WordPress saat OAuth
-      if (errorCode == 74) {
-        _log('[GAUTH] Matched errorCode 74 → will attempt auto-register');
-        return true;
-      }
-
-      // Keyword yang menunjukkan user tidak terdaftar
-      final userNotFoundKeywords = [
-        'wrong user credentials',
-        'user not found',
-        'user_not_found',
-        'user does not exist',
-        'user not exist',
-        'no user',
-        'not registered',
-        'tidak terdaftar',
-        'tidak ditemukan',
-        'invalid user',
-        'user is not registered',
-        'could not find user',
-        'unable to find user',
-      ];
-
-      for (final keyword in userNotFoundKeywords) {
-        if (message.contains(keyword)) {
-          _log('[GAUTH] Matched keyword "$keyword" → will attempt auto-register');
-          return true;
-        }
-      }
-    }
-
-    // Untuk status 403 dan 404, coba register meskipun pesan tidak cocok
-    // karena ini umumnya menunjukkan user tidak ada
-    if (statusCode == 403 || statusCode == 404) {
-      _log('[GAUTH] Status $statusCode suggests user not found → will attempt auto-register');
-      return true;
-    }
-
-    _log('[GAUTH] No auto-register indicators found');
-    return false;
   }
 
   /// Refresh expired JWT token

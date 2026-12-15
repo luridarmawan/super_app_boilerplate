@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import '../../../core/network/repository/article_repository.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../features/dashboard/widgets/article_list.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 
 class ArticleScreen extends ConsumerWidget {
   final String slug;
@@ -260,7 +261,7 @@ class _ArticleContent extends StatelessWidget {
                     },
                   ),
                 ],
-                const SizedBox(height: 100),
+                SizedBox(height: 32 + systemNavBarHeight(context)),
               ],
             ),
           ),

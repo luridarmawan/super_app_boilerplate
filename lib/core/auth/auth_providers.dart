@@ -5,6 +5,7 @@ import 'carik_auth_provider.dart';
 import 'custom_api_provider.dart';
 import 'firebase_provider.dart';
 import 'odoo_auth_provider.dart';
+import 'simple_jwt_login_provider.dart';
 
 /// Pembuat instance auth provider.
 typedef AuthProviderFactory = BaseAuthService Function();
@@ -19,9 +20,10 @@ class AuthProviders {
   static const String defaultId = 'customApi';
 
   static final Map<String, AuthProviderFactory> _factories = {
-    // Backend WordPress dengan plugin Simple JWT Login (perilaku lama, tidak berubah).
+    // REST API kustom umum (kompatibel juga dengan URL WordPress lama).
     'customApi': () => CustomApiAuthProvider(),
-    'simpleJwtLogin': () => CustomApiAuthProvider(),
+    // Backend WordPress dengan plugin Simple JWT Login.
+    'simpleJwtLogin': () => SimpleJwtLoginAuthProvider(),
     // Backend Carik (dashboard boilerplate): token Bearer dari /v1/auth/token.
     'carik': () => CarikAuthProvider(),
     'firebase': () => FirebaseAuthProvider(),

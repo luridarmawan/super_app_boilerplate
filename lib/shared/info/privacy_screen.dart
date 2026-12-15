@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:super_app/core/constants/app_info.dart';
+import 'package:super_app/shared/widgets/system_nav_padding.dart';
 
 /// Privacy Policy Screen
 class PrivacyScreen extends StatelessWidget {
@@ -23,7 +24,7 @@ class PrivacyScreen extends StatelessWidget {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../modules/quick_action_item.dart';
 import '../../../modules/module_registry.dart';
+import '../../../shared/widgets/system_nav_padding.dart';
 import '../providers/quick_action_visibility_provider.dart';
 
 /// Screen for managing quick actions visibility
@@ -87,7 +88,7 @@ class QuickActionsManagerScreen extends ConsumerWidget {
         ],
       ),
       body: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + systemNavBarHeight(context)),
         itemCount: groupedActions.length,
         itemBuilder: (context, index) {
           final moduleId = groupedActions.keys.elementAt(index);

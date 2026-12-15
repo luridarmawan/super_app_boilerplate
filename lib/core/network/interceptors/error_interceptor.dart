@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 import '../exceptions/api_exception.dart';
 
@@ -132,6 +134,8 @@ class CommonHeadersInterceptor extends Interceptor {
     handler.next(options);
   }
 
+  static final Random _random = Random.secure();
+
   String _generateRequestId() {
     return '${DateTime.now().millisecondsSinceEpoch}-${_randomHex(8)}';
   }
@@ -140,7 +144,7 @@ class CommonHeadersInterceptor extends Interceptor {
     const chars = '0123456789abcdef';
     final buffer = StringBuffer();
     for (var i = 0; i < length; i++) {
-      buffer.write(chars[DateTime.now().microsecond % chars.length]);
+      buffer.write(chars[_random.nextInt(chars.length)]);
     }
     return buffer.toString();
   }
