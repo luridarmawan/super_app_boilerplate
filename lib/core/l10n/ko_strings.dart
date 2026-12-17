@@ -25,7 +25,7 @@ const Map<String, String> koStrings = {
 
   // Authentication
   'welcomeBack': '다시 만나서 반갑습니다',
-  'signInToContinue': 'Arrow Sense를 계속하려면 로그인하세요',
+  'signInToContinue': '{appName}에 계속하려면 로그인하세요',
   'email': '이메일',
   'password': '비밀번호',
   'confirmPassword': '비밀번호 확인',
@@ -46,7 +46,7 @@ const Map<String, String> koStrings = {
   'logout': '로그아웃',
   'confirmLogout': '로그아웃 하시겠습니까?',
   'createAccount': '계정 만들기',
-  'joinSuperApp': 'Arrow Sense에 가입하세요',
+  'joinSuperApp': '{appName}에 가입하세요',
   'createAccountDesc': '시작하려면 계정을 만드세요',
   'dontHaveAccount': '계정이 없으신가요?',
   'alreadyHaveAccount': '이미 계정이 있으신가요?',
@@ -218,7 +218,7 @@ const Map<String, String> koStrings = {
   'promoSubtitle3': '쇼핑 시 20% 캐시백 혜택',
   'articleTitle1': '자산 관리 팁',
   'articleDesc1': '현명하게 자산을 관리하는 방법을 알아보세요',
-  'articleTitle2': 'Arrow Sense의 새로운 기능',
+  'articleTitle2': '{appName}의 새로운 기능',
   'articleDesc2': '생활을 더욱 편리하게 만드는 최신 기능을 만나보세요',
   'articleTitle3': '디지털 거래 보안',
   'articleDesc3': '디지털 거래를 안전하게 유지하는 팁',

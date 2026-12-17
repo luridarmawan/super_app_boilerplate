@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/network/repository/article_repository.dart';
+import '../../../core/utils/html_utils.dart';
 
 /// Model untuk artikel (backward compatible dengan existing code)
 class Article {
@@ -30,29 +31,14 @@ class Article {
   factory Article.fromModel(ArticleModel model) {
     return Article(
       id: model.id,
-      title: _unescapeHtml(model.title),
-      excerpt: model.excerpt != null ? _unescapeHtml(model.excerpt!) : null,
+      title: unescapeHtml(model.title),
+      excerpt: model.excerpt != null ? unescapeHtml(model.excerpt!) : null,
       imageUrl: model.imageUrl,
       author: model.author,
       publishedAt: model.publishedAt,
-      category: model.category,
+      category: model.category != null ? unescapeHtml(model.category!) : null,
       slug: model.slug,
     );
-  }
-
-  /// Helper to unescape HTML entities
-  static String _unescapeHtml(String text) {
-    return text
-        .replaceAll('&amp;', '&')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#039;', "'")
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&hellip;', '...')
-        .replaceAll('&rsquo;', "'")
-        .replaceAll('&lsquo;', "'")
-        .replaceAll('&rdquo;', '"')
-        .replaceAll('&ldquo;', '"');
   }
 }
 

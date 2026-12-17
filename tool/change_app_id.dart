@@ -114,8 +114,10 @@ void main(List<String> args) {
   print('📋 Langkah selanjutnya:');
   print('   1. Jalankan: flutter clean');
   print('   2. Jalankan: flutter pub get');
-  print('   3. Jika menggunakan Firebase, update google-services.json');
-  print('   4. Jika menggunakan Google Sign-In, update SHA-1 di Google Cloud Console');
+  print('   3. Update CFBundleDisplayName & CFBundleName di ios/Runner/Info.plist');
+  print('   4. Jika menggunakan Firebase, update google-services.json & GoogleService-Info.plist');
+  print('   5. Jika menggunakan Google Sign-In, update SHA-1 (Android) serta GIDClientID & CFBundleURLSchemes di ios/Runner/Info.plist');
+  print('   6. Untuk build iOS fisik/App Store, atur DEVELOPMENT_TEAM di Xcode');
   print('');
 }
 
