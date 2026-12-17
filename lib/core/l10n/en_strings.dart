@@ -26,7 +26,7 @@ const Map<String, String> enStrings = {
 
   // Authentication
   'welcomeBack': 'Welcome Back',
-  'signInToContinue': 'Sign in to continue to Super App',
+  'signInToContinue': 'Sign in to continue to {appName}',
   'email': 'Email',
   'password': 'Password',
   'confirmPassword': 'Confirm Password',
@@ -47,7 +47,7 @@ const Map<String, String> enStrings = {
   'logout': 'Logout',
   'confirmLogout': 'Are you sure you want to logout?',
   'createAccount': 'Create Account',
-  'joinSuperApp': 'Join Super App',
+  'joinSuperApp': 'Join {appName}',
   'createAccountDesc': 'Create an account to get started',
   'dontHaveAccount': "Don't have an account?",
   'alreadyHaveAccount': 'Already have an account?',
@@ -219,7 +219,7 @@ const Map<String, String> enStrings = {
   'promoSubtitle3': 'Get 20% cashback on shopping',
   'articleTitle1': 'Financial Management Tips',
   'articleDesc1': 'Learn how to manage your finances wisely',
-  'articleTitle2': 'New Features in Super App',
+  'articleTitle2': 'New Features in {appName}',
   'articleDesc2': 'Discover the latest features that make your life easier',
   'articleTitle3': 'Digital Transaction Security',
   'articleDesc3': 'Tips to stay safe when making digital transactions',

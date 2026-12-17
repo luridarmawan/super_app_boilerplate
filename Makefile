@@ -1,4 +1,4 @@
-.PHONY: clean run apk apk-run install build
+.PHONY: clean doctor analyze run apk apk-run install build ipa
 
 # Serial perangkat untuk `make apk RUN=1` / `make install` bila ada lebih dari satu HP.
 DEVICE ?=
@@ -37,3 +37,8 @@ build:
 	flutter pub get
 	dart run tool/add_version.dart
 	dart run tool/build_release.dart appbundle --release
+
+ipa:
+	flutter clean
+	flutter pub get
+	dart run tool/build_release.dart ipa --release

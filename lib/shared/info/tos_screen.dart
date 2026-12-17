@@ -75,56 +75,56 @@ class TosScreen extends StatelessWidget {
               context,
               title: '1. Acceptance of Terms',
               content:
-                  'By accessing and using Super App, you accept and agree to be bound by the terms and provisions of this agreement. If you do not agree to these terms, please do not use our services.',
+                  'By accessing and using ${AppInfo.appName}, you accept and agree to be bound by the terms and provisions of this agreement. If you do not agree to these terms, please do not use our services.',
             ),
 
             _buildSection(
               context,
               title: '2. Use License',
               content:
-                  'Permission is granted to temporarily download one copy of Super App for personal, non-commercial transitory viewing only. This is the grant of a license, not a transfer of title.',
+                  'Permission is granted to temporarily download one copy of ${AppInfo.appName} for personal, non-commercial transitory viewing only. This is the grant of a license, not a transfer of title.',
             ),
 
             _buildSection(
               context,
               title: '3. User Account',
               content:
-                  'To use certain features of Super App, you must register for an account. You are responsible for maintaining the confidentiality of your account information and for all activities that occur under your account.',
+                  'To use certain features of ${AppInfo.appName}, you must register for an account. You are responsible for maintaining the confidentiality of your account information and for all activities that occur under your account.',
             ),
 
             _buildSection(
               context,
               title: '4. Privacy',
               content:
-                  'Your use of Super App is also governed by our Privacy Policy. Please review our Privacy Policy, which also governs the Site and informs users of our data collection practices.',
+                  'Your use of ${AppInfo.appName} is also governed by our Privacy Policy. Please review our Privacy Policy, which also governs the Site and informs users of our data collection practices.',
             ),
 
             _buildSection(
               context,
               title: '5. User Conduct',
               content:
-                  'You agree not to use Super App for any unlawful purpose or any purpose prohibited under this clause. You agree not to use Super App in any way that could damage, disable, overburden, or impair the service.',
+                  'You agree not to use ${AppInfo.appName} for any unlawful purpose or any purpose prohibited under this clause. You agree not to use ${AppInfo.appName} in any way that could damage, disable, overburden, or impair the service.',
             ),
 
             _buildSection(
               context,
               title: '6. Intellectual Property',
               content:
-                  'Super App and its original content, features, and functionality are owned by Super App and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.',
+                  '${AppInfo.appName} and its original content, features, and functionality are owned by ${AppInfo.appName} and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.',
             ),
 
             _buildSection(
               context,
               title: '7. Termination',
               content:
-                  'We may terminate or suspend your account and bar access to Super App immediately, without prior notice or liability, under our sole discretion, for any reason whatsoever and without limitation.',
+                  'We may terminate or suspend your account and bar access to ${AppInfo.appName} immediately, without prior notice or liability, under our sole discretion, for any reason whatsoever and without limitation.',
             ),
 
             _buildSection(
               context,
               title: '8. Limitation of Liability',
               content:
-                  'In no event shall Super App, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages.',
+                  'In no event shall ${AppInfo.appName}, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages.',
             ),
 
             _buildSection(

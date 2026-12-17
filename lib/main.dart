@@ -95,7 +95,7 @@ class SuperApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
-      title: 'Super App',
+      title: AppInfo.appName,
       debugShowCheckedModeBanner: false,
 
       // Theme

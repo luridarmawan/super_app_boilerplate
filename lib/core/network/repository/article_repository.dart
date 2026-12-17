@@ -5,6 +5,7 @@ import '../api_config.dart';
 import '../repository/base_repository.dart';
 import '../models/base_response.dart';
 import '../../constants/app_info.dart';
+import '../../utils/html_utils.dart';
 
 /// Article Model
 /// Model untuk data artikel dari API
@@ -40,16 +41,18 @@ class ArticleModel {
 
   /// Parse from JSON
   factory ArticleModel.fromJson(Map<String, dynamic> json) {
+    final rawExcerpt = json['excerpt'] as String?;
+    final rawCategory = json['category'] as String?;
     return ArticleModel(
       id: json['id']?.toString() ?? '',
-      title: json['title'] as String? ?? '',
-      excerpt: json['excerpt'] as String?,
+      title: unescapeHtml(json['title'] as String? ?? ''),
+      excerpt: rawExcerpt != null ? unescapeHtml(rawExcerpt) : null,
       imageUrl: json['imageUrl'] as String?,
       author: json['author'] as String?,
       publishedAt: json['publishedAt'] != null
           ? DateTime.tryParse(json['publishedAt'] as String)
           : null,
-      category: json['category'] as String?,
+      category: rawCategory != null ? unescapeHtml(rawCategory) : null,
       slug: json['slug'] as String?,
       content: json['content'] as String?,
       prev: json['prev'] is Map<String, dynamic> ? ArticleModel.fromJson(json['prev'] as Map<String, dynamic>) : null,

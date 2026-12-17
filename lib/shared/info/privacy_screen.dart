@@ -75,7 +75,7 @@ class PrivacyScreen extends StatelessWidget {
               context,
               title: 'Introduction',
               content:
-                  'Super App ("we" or "us" or "our") respects the privacy of our users ("user" or "you"). This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.',
+                  '${AppInfo.appName} ("we" or "us" or "our") respects the privacy of our users ("user" or "you"). This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.',
             ),
 
             _buildSection(

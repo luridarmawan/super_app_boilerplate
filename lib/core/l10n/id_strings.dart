@@ -26,7 +26,7 @@ const Map<String, String> idStrings = {
 
   // Authentication
   'welcomeBack': 'Selamat Datang Kembali',
-  'signInToContinue': 'Masuk untuk melanjutkan ke Super App',
+  'signInToContinue': 'Masuk untuk melanjutkan ke {appName}',
   'email': 'Email',
   'password': 'Kata Sandi',
   'confirmPassword': 'Konfirmasi Kata Sandi',
@@ -47,7 +47,7 @@ const Map<String, String> idStrings = {
   'logout': 'Keluar',
   'confirmLogout': 'Apakah Anda yakin ingin keluar?',
   'createAccount': 'Buat Akun',
-  'joinSuperApp': 'Bergabung dengan Super App',
+  'joinSuperApp': 'Bergabung dengan {appName}',
   'createAccountDesc': 'Buat akun untuk memulai',
   'dontHaveAccount': 'Belum punya akun?',
   'alreadyHaveAccount': 'Sudah punya akun?',
@@ -219,7 +219,7 @@ const Map<String, String> idStrings = {
   'promoSubtitle3': 'Dapatkan cashback 20% untuk belanja',
   'articleTitle1': 'Tips Mengelola Keuangan',
   'articleDesc1': 'Pelajari cara mengelola keuangan Anda dengan bijak',
-  'articleTitle2': 'Fitur Baru di Super App',
+  'articleTitle2': 'Fitur Baru di {appName}',
   'articleDesc2': 'Temukan fitur-fitur terbaru yang memudahkan Anda',
   'articleTitle3': 'Keamanan Transaksi Digital',
   'articleDesc3': 'Tips menjaga keamanan saat bertransaksi digital',

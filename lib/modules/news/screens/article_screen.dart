@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/gestures.dart';
 import '../../../core/network/repository/article_repository.dart';
 import '../../../core/l10n/app_localizations.dart';
+import '../../../core/utils/html_utils.dart';
 import '../../../features/dashboard/widgets/article_list.dart';
 import '../../../shared/widgets/system_nav_padding.dart';
 
@@ -131,7 +132,9 @@ class _ArticleContent extends StatelessWidget {
     // Replace block-level tags with newlines
     content = content
         .replaceAll(RegExp(r'</p>|<br\s*/?>|</div>|</h1>|</h2>|</h3>|</h4>|</h5>|</h6>'), '\n')
-        .replaceAll(RegExp(r'<[^>]*>|&nbsp;'), ' ')
+        .replaceAll(RegExp(r'<[^>]*>|&nbsp;'), ' ');
+
+    content = unescapeHtml(content)
         // Remove multiple spaces/newlines
         .replaceAll(RegExp(r'[ \t]+'), ' ')
         .replaceAll(RegExp(r'\n\s*\n+'), '\n\n')
@@ -175,7 +178,7 @@ class _ArticleContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  article.title,
+                  unescapeHtml(article.title),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),

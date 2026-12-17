@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../constants/app_info.dart';
 
 /// API Configuration
@@ -51,11 +52,39 @@ class ApiConfig {
         'X-App-Version': AppInfo.version,
       };
 
-  /// Browser-like User-Agent to avoid bot detection
-  /// Used for external API calls that may have bot protection
-  static const String browserUserAgent = 
+  static const String _androidBrowserUserAgent =
       'Mozilla/5.0 (Linux; Android 13; SM-G998B) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+  static const String _iosBrowserUserAgent =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 '
+      '(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+
+  static const String _macOsBrowserUserAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
+      '(KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+
+  static const String _desktopBrowserUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+  /// Browser-like User-Agent to avoid bot detection, matching the current platform.
+  /// Used for external API calls that may have bot protection.
+  static String get browserUserAgent {
+    if (kIsWeb) return _desktopBrowserUserAgent;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.iOS:
+        return _iosBrowserUserAgent;
+      case TargetPlatform.android:
+        return _androidBrowserUserAgent;
+      case TargetPlatform.macOS:
+        return _macOsBrowserUserAgent;
+      case TargetPlatform.windows:
+      case TargetPlatform.linux:
+      case TargetPlatform.fuchsia:
+        return _desktopBrowserUserAgent;
+    }
+  }
 
   /// Environment configuration (automatically set based on AppInfo.environment)
   static bool get enableLogging => EnvironmentConfig.current.enableLogging;

@@ -1,5 +1,7 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:super_app/core/constants/app_info.dart';
 import 'package:super_app/core/l10n/id_strings.dart';
 import 'package:super_app/core/l10n/en_strings.dart';
 import 'package:super_app/core/l10n/tr_strings.dart';
@@ -48,11 +50,14 @@ class AppLocalizations {
     'ko': koStrings,
   };
 
-  /// Mendapatkan string berdasarkan key
+  /// Mendapatkan string berdasarkan key, dengan interpolasi `{appName}`.
   String translate(String key) {
-    return _localizedStrings[locale.languageCode]?[key] ??
+    final value = _localizedStrings[locale.languageCode]?[key] ??
         _localizedStrings['en']?[key] ??
         key;
+    if (!value.contains('{appName}')) return value;
+    final appName = dotenv.isInitialized ? AppInfo.appName : 'Super App';
+    return value.replaceAll('{appName}', appName);
   }
 
   // ============================================

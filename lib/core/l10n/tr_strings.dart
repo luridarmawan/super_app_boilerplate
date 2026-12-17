@@ -25,7 +25,7 @@ const Map<String, String> trStrings = {
 
   // Authentication
   'welcomeBack': 'Tekrar Hoş Geldiniz',
-  'signInToContinue': 'Devam etmek için giriş yapın',
+  'signInToContinue': '{appName} ile devam etmek için giriş yapın',
   'email': 'E-posta',
   'password': 'Şifre',
   'confirmPassword': 'Şifreyi Onayla',
@@ -46,7 +46,7 @@ const Map<String, String> trStrings = {
   'logout': 'Çıkış Yap',
   'confirmLogout': 'Çıkış yapmak istediğinizden emin misiniz?',
   'createAccount': 'Hesap Oluştur',
-  'joinSuperApp': 'Arrow Sense\'e Katılın',
+  'joinSuperApp': '{appName} uygulamasına katılın',
   'createAccountDesc': 'Başlamak için bir hesap oluşturun',
   'dontHaveAccount': 'Hesabınız yok mu?',
   'alreadyHaveAccount': 'Zaten bir hesabınız var mı?',
@@ -218,7 +218,7 @@ const Map<String, String> trStrings = {
   'promoSubtitle3': 'Alışverişlerde %20 nakit iadesi alın',
   'articleTitle1': 'Finansal Yönetim İpuçları',
   'articleDesc1': 'Finansmanınızı akıllıca nasıl yöneteceğinizi öğrenin',
-  'articleTitle2': 'Arrow Sense\'te Yeni Özellikler',
+  'articleTitle2': '{appName} Yeni Özellikleri',
   'articleDesc2': 'Hayatınızı kolaylaştıran en son özellikleri keşfedin',
   'articleTitle3': 'Dijital İşlem Güvenliği',
   'articleDesc3': 'Dijital işlemler yaparken güvende kalma ipuçları',
