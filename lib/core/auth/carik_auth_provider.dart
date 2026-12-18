@@ -137,6 +137,7 @@ class CarikAuthProvider implements BaseAuthService {
         'device': await _deviceName(),
       }, csrf: true);
       if (!res.ok) {
+        debugPrint('[CARIK-AUTH] Google sign-in rejected (${res.status} ${res.code}): ${res.message}');
         // Sesi Google dilepas agar user bisa memilih akun lain pada percobaan berikutnya.
         await _disconnectGoogle();
         return AuthResult.failure(res.message);
@@ -490,6 +491,13 @@ class CarikAuthProvider implements BaseAuthService {
       if (json == null || json.isEmpty) return;
       final saved = AuthUser.fromJson(jsonDecode(json) as Map<String, dynamic>);
       final token = await SecureSessionStore.instance.readAuthToken();
+      if (token == null || token.isEmpty) {
+        debugPrint('[CARIK-AUTH] saved session has no token, clearing stale login state');
+        await _clearSavedUser();
+        _currentUser = null;
+        _authStateController.add(null);
+        return;
+      }
       _currentUser = saved.copyWith(jwt: token);
       _authStateController.add(_currentUser);
     } catch (e) {
