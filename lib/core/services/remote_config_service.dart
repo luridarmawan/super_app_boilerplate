@@ -108,7 +108,13 @@ class RemoteConfigService {
 
   static Future<void> _fetchCustomConfig(String url) async {
     try {
-      final dio = Dio();
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 5),
+        ),
+      );
       final response = await dio.get(url);
 
       if (response.statusCode == 200) {

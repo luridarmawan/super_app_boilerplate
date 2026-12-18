@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,29 +42,63 @@ class CampaignHomeItem {
 class CampaignHomeRepository extends BaseRepository {
   static String get _campaignApiUrl => AppInfo.campaignApiURL;
 
-  CampaignHomeRepository({required super.apiClient});
+  /// Startup campaign fetch must fail fast so the app never appears stuck on
+  /// the splash/campaign screen when the content host is unreachable.
+  static const Duration defaultRequestTimeout = Duration(seconds: 5);
+
+  final Duration requestTimeout;
+
+  CampaignHomeRepository({
+    required super.apiClient,
+    this.requestTimeout = defaultRequestTimeout,
+  });
 
   Future<BaseResponse<List<CampaignHomeItem>>> getCampaignHome() async {
+    final cancelToken = CancelToken();
     try {
-      debugPrint('[CampaignHome] Fetching from: $_campaignApiUrl');
+      final url = _campaignApiUrl.trim();
+      if (url.isEmpty) {
+        return BaseResponse.success(data: const <CampaignHomeItem>[]);
+      }
+
+      debugPrint('[CampaignHome] Fetching from: $url');
 
       final response = await fetchWithCloudflareRetry(
         () => dio.get(
-          _campaignApiUrl,
+          url,
+          cancelToken: cancelToken,
           options: Options(
+            sendTimeout: requestTimeout,
+            receiveTimeout: requestTimeout,
             headers: {
               'User-Agent': ApiConfig.browserUserAgent,
               'Accept': 'application/json, text/plain, */*',
               'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
             },
+            extra: const {
+              'skipAuth': true,
+              'noRetry': true,
+            },
           ),
         ),
         apiName: 'CampaignHome',
+        maxRetries: 1,
+      ).timeout(
+        requestTimeout,
+        onTimeout: () {
+          if (!cancelToken.isCancelled) {
+            cancelToken.cancel('CampaignHome request timed out');
+          }
+          throw TimeoutException(
+            'CampaignHome request timed out after ${requestTimeout.inMilliseconds}ms',
+            requestTimeout,
+          );
+        },
       );
 
       debugPrint('[CampaignHome] Response status: ${response.statusCode}');
 
-      if (response.statusCode == 200 && response.data != null) {
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         final data = response.data as Map<String, dynamic>;
         final home = data['home'];
 
