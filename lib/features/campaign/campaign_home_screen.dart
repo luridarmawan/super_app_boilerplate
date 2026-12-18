@@ -226,7 +226,6 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final campaignState = ref.watch(campaignHomeProvider);
-    final size = MediaQuery.of(context).size;
 
     debugPrint('[CampaignScreen] Building screen, state: ${campaignState.when<String>(
       loading: () => 'loading',
@@ -235,16 +234,19 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
     )}');
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: _onTap,
       child: Scaffold(
         body: campaignState.when(
-          loading: () => _buildLoadingBackground(size),
+          // Hide campaign UI while loading or unavailable so unreachable
+          // campaign APIs never flash a campaign placeholder screen.
+          loading: () => const SizedBox.expand(),
           error: (error, stack) {
             debugPrint('[CampaignScreen] Error state, calling onComplete immediately');
             WidgetsBinding.instance.addPostFrameCallback((_) {
               _completeOnce();
             });
-            return _buildLoadingBackground(size);
+            return const SizedBox.shrink();
           },
           data: (items) {
             debugPrint('[CampaignScreen] Data: ${items.length} items');
@@ -253,7 +255,7 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 _completeOnce();
               });
-              return _buildLoadingBackground(size);
+              return const SizedBox.shrink();
             }
 
             final item = items[_currentIndex];
@@ -284,25 +286,6 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoadingBackground(Size size) {
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF1E88E5), Color(0xFF42A5F5), Color(0xFF90CAF9)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-      ),
-      child: const Center(
-        child: CircularProgressIndicator(
-          color: Colors.white,
         ),
       ),
     );

@@ -5,13 +5,19 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:super_app/core/network/api_client.dart';
 import 'package:super_app/core/network/models/base_response.dart';
 import 'package:super_app/core/network/repository/base_repository.dart';
 import 'package:super_app/core/network/repository/campaign_home_repository.dart';
+import 'package:super_app/core/services/prefs_service.dart';
+import 'package:super_app/features/auth/login_screen.dart';
 import 'package:super_app/features/campaign/campaign_home_screen.dart';
+import 'package:super_app/features/splash/splash_screen.dart';
+import 'package:super_app/main.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this._handler);
@@ -49,6 +55,17 @@ class _PendingCampaignHomeRepository extends CampaignHomeRepository {
   @override
   Future<BaseResponse<List<CampaignHomeItem>>> getCampaignHome() =>
       _completer.future;
+}
+
+class _FixedCampaignHomeRepository extends CampaignHomeRepository {
+  _FixedCampaignHomeRepository(this._response)
+      : super(apiClient: ApiClient(baseUrl: 'https://example.com'));
+
+  final BaseResponse<List<CampaignHomeItem>> _response;
+
+  @override
+  Future<BaseResponse<List<CampaignHomeItem>>> getCampaignHome() async =>
+      _response;
 }
 
 ResponseBody _jsonResponse(int statusCode, Map<String, dynamic> body) {
@@ -227,7 +244,7 @@ CAMPAIGN_API_URL=https://api.example.com/campaign/
   });
 
   group('CampaignHomeScreen', () {
-    testWidgets('tapping while loading skips immediately and calls onComplete once', (tester) async {
+    testWidgets('hides loading UI, skips on tap, and calls onComplete once', (tester) async {
       final completer = Completer<BaseResponse<List<CampaignHomeItem>>>();
       var completeCalls = 0;
 
@@ -246,7 +263,7 @@ CAMPAIGN_API_URL=https://api.example.com/campaign/
         ),
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
 
       await tester.tap(find.byType(CampaignHomeScreen));
       await tester.pump();
@@ -257,6 +274,91 @@ CAMPAIGN_API_URL=https://api.example.com/campaign/
       await tester.pump();
       await tester.pump();
       expect(completeCalls, 1);
+    });
+
+    testWidgets('skips CampaignHomeScreen completely from SplashScreen when campaign API fails', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      dotenv.testLoad(
+        fileInput: '''
+ENVIRONMENT=development
+APP_NAME=Super App Test
+ENABLE_SPLASH_SCREEN=true
+SPLASH_DURATION=1
+SPLASH_BACKGROUND=
+REMOTE_CONFIG_ENABLE=false
+ENABLE_GOOGLE_LOGIN=false
+AUTH_LOGIN_WITH_USERNAME_AND_PASSWORD_ENABLE=true
+''',
+      );
+      await PrefsService.initialize();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            campaignHomeRepositoryProvider.overrideWithValue(
+              _FixedCampaignHomeRepository(
+                BaseResponse.error(message: 'Connection timed out'),
+              ),
+            ),
+          ],
+          child: const SuperApp(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SplashScreen), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CampaignHomeScreen), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('shows CampaignHomeScreen from SplashScreen when campaign API returns items', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      dotenv.testLoad(
+        fileInput: '''
+ENVIRONMENT=development
+APP_NAME=Super App Test
+ENABLE_SPLASH_SCREEN=true
+SPLASH_DURATION=0
+SPLASH_BACKGROUND=
+REMOTE_CONFIG_ENABLE=false
+ENABLE_GOOGLE_LOGIN=false
+AUTH_LOGIN_WITH_USERNAME_AND_PASSWORD_ENABLE=true
+''',
+      );
+      await PrefsService.initialize();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            campaignHomeRepositoryProvider.overrideWithValue(
+              _FixedCampaignHomeRepository(
+                BaseResponse.success(
+                  data: const [
+                    CampaignHomeItem(
+                      mediaUrl: '',
+                      title: 'Welcome Campaign',
+                      subtitle: 'Special Offer',
+                      url: '',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          child: const SuperApp(),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CampaignHomeScreen), findsOneWidget);
+      expect(find.text('Welcome Campaign'), findsOneWidget);
     });
   });
 }

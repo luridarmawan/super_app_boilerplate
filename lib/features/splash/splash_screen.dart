@@ -37,6 +37,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   late Animation<double> _backgroundFadeAnimation;
 
   bool _nativeSplashRemoved = false;
+  bool _completed = false;
+
+  void _completeOnce() {
+    if (_completed || !mounted) return;
+    _completed = true;
+    widget.onComplete?.call();
+  }
 
   @override
   void initState() {
@@ -85,9 +92,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     // Navigate setelah durasi splash
     Future.delayed(widget.effectiveSplashDuration, () {
-      if (mounted) {
-        widget.onComplete?.call();
-      }
+      _completeOnce();
     });
   }
 
@@ -155,7 +160,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     return GestureDetector(
       onTap: () {
         // Tutup splash screen ketika layar di-tap
-        widget.onComplete?.call();
+        _completeOnce();
       },
       child: Scaffold(
         body: Container(

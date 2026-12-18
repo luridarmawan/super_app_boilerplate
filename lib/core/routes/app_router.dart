@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_info.dart';
 import '../l10n/app_localizations.dart';
+import '../network/repository/campaign_home_repository.dart';
 import '../services/prefs_service.dart';
 import '../services/remote_config_service.dart';
 import '../../features/splash/splash_screen.dart';
@@ -130,6 +131,39 @@ final routerProvider = Provider<GoRouter>((ref) {
   final moduleRoutes = ModuleRegistry.allRoutes;
   debugPrint('📍 Loaded ${moduleRoutes.length} routes from modules');
 
+  Future<void> proceedAfterStartup(BuildContext context) async {
+    debugPrint('[Router] Checking maintenance mode before entering app');
+    final isMaintenance = await RemoteConfigService.fetchMaintenanceMode();
+
+    debugPrint('[Router] Maintenance check result: $isMaintenance');
+
+    if (!context.mounted) return;
+
+    if (isMaintenance) {
+      context.go(AppRoutes.maintenance);
+      return;
+    }
+
+    // Use cached PrefsService (synchronous, no blocking)
+    final isLoggedIn = prefsService.isLoggedIn;
+    debugPrint('[Router] isLoggedIn: $isLoggedIn');
+    if (isLoggedIn) {
+      context.go(AppRoutes.dashboard);
+    } else {
+      context.go(AppRoutes.login);
+    }
+
+    // Update prompt on every start-up path, signed in or not: a forced update
+    // must also stop users who never reach the dashboard. Shown once per
+    // session, so the dashboard's own check does not show it twice.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null && navContext.mounted) {
+        RemoteConfigService.checkForUpdate(navContext);
+      }
+    });
+  }
+
   return GoRouter(
     // Global navigator key for non-widget navigation (auto-logout)
     navigatorKey: rootNavigatorKey,
@@ -150,10 +184,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.splash,
         builder: (context, state) {
           debugPrint('[Router] Rendering SplashScreen');
+          // Prefetch campaign in parallel with splash so unreachable/empty
+          // campaign APIs never show the campaign screen.
+          Future.microtask(() => ref.read(campaignHomeProvider));
           return SplashScreen(
-            onComplete: () {
-              debugPrint('[Router] SplashScreen onComplete, going to campaignHome');
-              context.go(AppRoutes.campaignHome);
+            onComplete: () async {
+              final items = ref.read(campaignHomeProvider).valueOrNull;
+              if (items != null && items.isNotEmpty) {
+                debugPrint('[Router] SplashScreen onComplete, showing ${items.length} campaign item(s)');
+                context.go(AppRoutes.campaignHome);
+                return;
+              }
+              debugPrint('[Router] SplashScreen onComplete, campaign unavailable/empty — skipping campaign screen');
+              await proceedAfterStartup(context);
             },
           );
         },
@@ -167,36 +210,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           return CampaignHomeScreen(
             onComplete: () async {
               debugPrint('[Router] CampaignHomeScreen onComplete, checking maintenance mode');
-              // Check maintenance mode from RemoteConfig before proceeding
-              final isMaintenance = await RemoteConfigService.fetchMaintenanceMode();
-
-              debugPrint('[Router] Maintenance check result: $isMaintenance');
-
-              if (context.mounted) {
-                if (isMaintenance) {
-                  context.go(AppRoutes.maintenance);
-                  return;
-                }
-
-                // Use cached PrefsService (synchronous, no blocking)
-                final isLoggedIn = prefsService.isLoggedIn;
-                debugPrint('[Router] isLoggedIn: $isLoggedIn');
-                if (isLoggedIn) {
-                  context.go(AppRoutes.dashboard);
-                } else {
-                  context.go(AppRoutes.login);
-                }
-
-                // Update prompt on every start-up path, signed in or not: a forced update
-                // must also stop users who never reach the dashboard. Shown once per
-                // session, so the dashboard's own check does not show it twice.
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  final navContext = rootNavigatorKey.currentContext;
-                  if (navContext != null && navContext.mounted) {
-                    RemoteConfigService.checkForUpdate(navContext);
-                  }
-                });
-              }
+              await proceedAfterStartup(context);
             },
           );
         },
