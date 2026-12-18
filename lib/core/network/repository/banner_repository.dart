@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 // import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,7 +46,16 @@ class BannerRepository extends BaseRepository {
   /// Configured via BANNER_API_URL in .env file
   static String get _bannerApiUrl => AppInfo.bannerApiURL;
 
-  BannerRepository({required super.apiClient});
+  /// Timeout singkat agar dashboard tidak tertahan shimmer lama saat API banner
+  /// tidak bisa diakses.
+  static const Duration defaultRequestTimeout = Duration(seconds: 5);
+
+  final Duration requestTimeout;
+
+  BannerRepository({
+    required super.apiClient,
+    this.requestTimeout = defaultRequestTimeout,
+  });
 
   /// Get all banners
   ///
@@ -58,20 +69,45 @@ class BannerRepository extends BaseRepository {
   /// }
   /// ```
   Future<BaseResponse<List<BannerModel>>> getBanners() async {
+    final cancelToken = CancelToken();
     try {
-      // Fetch with bot protection retry and browser-like headers
+      final url = _bannerApiUrl.trim();
+      if (url.isEmpty) {
+        return BaseResponse.success(data: const <BannerModel>[]);
+      }
+
+      // Fetch with fail-fast timeout and browser-like headers
       final response = await fetchWithCloudflareRetry(
         () => dio.get(
-          _bannerApiUrl,
+          url,
+          cancelToken: cancelToken,
           options: Options(
+            sendTimeout: requestTimeout,
+            receiveTimeout: requestTimeout,
             headers: {
               'User-Agent': ApiConfig.browserUserAgent,
               'Accept': 'application/json, text/plain, */*',
               'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
             },
+            extra: const {
+              'skipAuth': true,
+              'noRetry': true,
+            },
           ),
         ),
         apiName: 'Banner',
+        maxRetries: 1,
+      ).timeout(
+        requestTimeout,
+        onTimeout: () {
+          if (!cancelToken.isCancelled) {
+            cancelToken.cancel('Banner request timed out');
+          }
+          throw TimeoutException(
+            'Banner request timed out after ${requestTimeout.inMilliseconds}ms',
+            requestTimeout,
+          );
+        },
       );
 
       if (response.statusCode == 200 && response.data != null) {

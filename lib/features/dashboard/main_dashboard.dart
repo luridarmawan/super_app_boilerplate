@@ -334,6 +334,7 @@ class _MainDashboardState extends ConsumerState<MainDashboard> {
             // Banner Carousel from API
             // Using BannerCarouselFromApi that fetches from https://api.carik.id/dummy/banner.json
             BannerCarouselFromApi(
+              bottomSpacing: 24,
               onBannerTap: (banner) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -344,10 +345,8 @@ class _MainDashboardState extends ConsumerState<MainDashboard> {
               },
             ),
 
-            const SizedBox(height: 24),
-
             // GPS Location Widget (only shown if WIDGET_LOCATION_ENABLE=true)
-            if (AppInfo.widgetLocationEnable)
+            if (AppInfo.widgetLocationEnable) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: LocationDisplayWidget(
@@ -356,8 +355,8 @@ class _MainDashboardState extends ConsumerState<MainDashboard> {
                   },
                 ),
               ),
-
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
+            ],
 
             // Quick Actions (only shown if ENABLE_QUICK_ACTION=true)
             if (AppInfo.enableQuickAction) ...[
@@ -386,22 +385,19 @@ class _MainDashboardState extends ConsumerState<MainDashboard> {
               childAspectRatio: 1.5,
             ),
 
-            // const SizedBox(height: 12),
-
             // Articles from API (Horizontal)
             // Using ArticleListFromApi that fetches from https://api.carik.id/dummy/article.json
             ArticleListFromApi(
               title: context.l10n.latestNews,
               seeAllText: context.l10n.seeAll,
               isHorizontal: true,
+              bottomSpacing: 24,
               onArticleTap: (article) {
                 if (article.slug != null) {
                   context.push('/article/${article.slug}');
                 }
               },
             ),
-
-            const SizedBox(height: 24),
 
             // Recommended Articles from API
             ArticleRecommendation(
