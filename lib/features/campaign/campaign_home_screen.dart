@@ -26,6 +26,7 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
   VideoPlayerController? _preloadController;
   ChewieController? _preloadChewieController;
   bool _isVideoLoading = false;
+  bool _completed = false;
   Color? _dominantColor;
 
   @override
@@ -53,43 +54,58 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
     super.dispose();
   }
 
+  void _completeOnce() {
+    if (_completed || !mounted) return;
+    _completed = true;
+    widget.onComplete?.call();
+  }
+
   void _onTap() {
     final campaignState = ref.read(campaignHomeProvider);
+    if (campaignState.isLoading || campaignState.hasError) {
+      debugPrint('[CampaignScreen] Tapped while loading/error, calling onComplete');
+      _completeOnce();
+      return;
+    }
+
     campaignState.whenData((items) {
-      if (items.isNotEmpty) {
-        final nextIndex = _currentIndex + 1;
-
-        // If on last item, go to next screen
-        if (nextIndex >= items.length) {
-          debugPrint('[CampaignScreen] Last item tapped, calling onComplete');
-          widget.onComplete?.call();
-          return;
-        }
-
-        // Use preloaded controller if available
-        if (_preloadController != null && _preloadController!.value.isInitialized) {
-          _videoController?.dispose();
-          _chewieController?.dispose();
-
-          _videoController = _preloadController;
-          _chewieController = _preloadChewieController;
-          _preloadController = null;
-          _preloadChewieController = null;
-
-          _videoController?.setLooping(true);
-          _videoController?.play();
-        } else {
-          _initMediaForIndex(nextIndex, items);
-        }
-
-        setState(() {
-          _currentIndex = nextIndex;
-          _dominantColor = null;
-        });
-
-        // Preload next video after switch
-        _preloadNextVideo(nextIndex, items);
+      if (items.isEmpty) {
+        _completeOnce();
+        return;
       }
+
+      final nextIndex = _currentIndex + 1;
+
+      // If on last item, go to next screen
+      if (nextIndex >= items.length) {
+        debugPrint('[CampaignScreen] Last item tapped, calling onComplete');
+        _completeOnce();
+        return;
+      }
+
+      // Use preloaded controller if available
+      if (_preloadController != null && _preloadController!.value.isInitialized) {
+        _videoController?.dispose();
+        _chewieController?.dispose();
+
+        _videoController = _preloadController;
+        _chewieController = _preloadChewieController;
+        _preloadController = null;
+        _preloadChewieController = null;
+
+        _videoController?.setLooping(true);
+        _videoController?.play();
+      } else {
+        _initMediaForIndex(nextIndex, items);
+      }
+
+      setState(() {
+        _currentIndex = nextIndex;
+        _dominantColor = null;
+      });
+
+      // Preload next video after switch
+      _preloadNextVideo(nextIndex, items);
     });
   }
 
@@ -210,7 +226,6 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final campaignState = ref.watch(campaignHomeProvider);
-    final size = MediaQuery.of(context).size;
 
     debugPrint('[CampaignScreen] Building screen, state: ${campaignState.when<String>(
       loading: () => 'loading',
@@ -219,25 +234,28 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
     )}');
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: _onTap,
       child: Scaffold(
         body: campaignState.when(
-          loading: () => _buildLoadingBackground(size),
+          // Hide campaign UI while loading or unavailable so unreachable
+          // campaign APIs never flash a campaign placeholder screen.
+          loading: () => const SizedBox.expand(),
           error: (error, stack) {
             debugPrint('[CampaignScreen] Error state, calling onComplete immediately');
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              widget.onComplete?.call();
+              _completeOnce();
             });
-            return _buildLoadingBackground(size);
+            return const SizedBox.shrink();
           },
           data: (items) {
             debugPrint('[CampaignScreen] Data: ${items.length} items');
             if (items.isEmpty) {
               debugPrint('[CampaignScreen] Empty data, calling onComplete');
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                widget.onComplete?.call();
+                _completeOnce();
               });
-              return _buildLoadingBackground(size);
+              return const SizedBox.shrink();
             }
 
             final item = items[_currentIndex];
@@ -268,25 +286,6 @@ class _CampaignHomeScreenState extends ConsumerState<CampaignHomeScreen> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoadingBackground(Size size) {
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF1E88E5), Color(0xFF42A5F5), Color(0xFF90CAF9)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-      ),
-      child: const Center(
-        child: CircularProgressIndicator(
-          color: Colors.white,
         ),
       ),
     );

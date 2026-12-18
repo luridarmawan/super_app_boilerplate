@@ -60,6 +60,7 @@ class BannerCarouselFromApi extends ConsumerWidget {
   final Duration autoPlayInterval;
   final bool enlargeCenterPage;
   final double viewportFraction;
+  final double bottomSpacing;
   final ValueChanged<BannerItem>? onBannerTap;
 
   const BannerCarouselFromApi({
@@ -69,8 +70,17 @@ class BannerCarouselFromApi extends ConsumerWidget {
     this.autoPlayInterval = const Duration(seconds: 4),
     this.enlargeCenterPage = true,
     this.viewportFraction = 0.92,
+    this.bottomSpacing = 0,
     this.onBannerTap,
   });
+
+  Widget _withBottomSpacing(Widget child) {
+    if (bottomSpacing <= 0) return child;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomSpacing),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,23 +89,15 @@ class BannerCarouselFromApi extends ConsumerWidget {
 
     return bannersAsync.when(
       // Loading state - Shimmer skeleton for better UX
-      loading: () => _buildShimmerLoading(context),
+      loading: () => _withBottomSpacing(_buildShimmerLoading(context)),
 
-      // Error state
-      error: (error, stack) => _buildError(context, error.toString(), ref),
+      // Hide banner widget completely when the API is unreachable or fails
+      error: (error, stack) => const SizedBox.shrink(),
 
       // Success state
       data: (banners) {
-        // If no banners from API, use default banners
         if (banners.isEmpty) {
-          return BannerCarousel(
-            items: BannerItem.defaultItems,
-            height: height,
-            autoPlay: autoPlay,
-            autoPlayInterval: autoPlayInterval,
-            enlargeCenterPage: enlargeCenterPage,
-            viewportFraction: viewportFraction,
-          );
+          return const SizedBox.shrink();
         }
 
         // Convert BannerModel to BannerItem
@@ -110,13 +112,15 @@ class BannerCarouselFromApi extends ConsumerWidget {
           );
         }).toList();
 
-        return BannerCarousel(
-          items: bannerItems,
-          height: height,
-          autoPlay: autoPlay,
-          autoPlayInterval: autoPlayInterval,
-          enlargeCenterPage: enlargeCenterPage,
-          viewportFraction: viewportFraction,
+        return _withBottomSpacing(
+          BannerCarousel(
+            items: bannerItems,
+            height: height,
+            autoPlay: autoPlay,
+            autoPlayInterval: autoPlayInterval,
+            enlargeCenterPage: enlargeCenterPage,
+            viewportFraction: viewportFraction,
+          ),
         );
       },
     );
@@ -152,19 +156,6 @@ class BannerCarouselFromApi extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-
-  /// Display default banners when offline or API fails
-  Widget _buildError(BuildContext context, String error, WidgetRef ref) {
-    // Show default banners instead of error UI for better UX
-    return BannerCarousel(
-      items: BannerItem.defaultItems,
-      height: height,
-      autoPlay: autoPlay,
-      autoPlayInterval: autoPlayInterval,
-      enlargeCenterPage: enlargeCenterPage,
-      viewportFraction: viewportFraction,
     );
   }
 }

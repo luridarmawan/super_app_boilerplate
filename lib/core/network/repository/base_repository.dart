@@ -148,22 +148,25 @@ abstract class BaseRepository {
         // Handle Cloudflare - might pass after waiting
         if (protectionType == protectionCloudflare) {
           debugPrint(
-            '[${apiName ?? 'API'}] Cloudflare protection detected (attempt $attempts/$maxRetries). '
-            'Waiting ${retryDelayMs}ms before retry...'
+            '[${apiName ?? 'API'}] Cloudflare protection detected (attempt $attempts/$maxRetries).'
           );
 
-          // Wait before retry
-          await Future.delayed(Duration(milliseconds: retryDelayMs));
+          if (attempts < maxRetries) {
+            debugPrint('[${apiName ?? 'API'}] Waiting ${retryDelayMs}ms before retry...');
+            await Future.delayed(Duration(milliseconds: retryDelayMs));
+          }
           continue;
         }
 
         // Handle generic access denied
         if (protectionType == protectionGeneric) {
           debugPrint(
-            '[${apiName ?? 'API'}] Access denied (attempt $attempts/$maxRetries). '
-            'Waiting ${retryDelayMs}ms before retry...'
+            '[${apiName ?? 'API'}] Access denied (attempt $attempts/$maxRetries).'
           );
-          await Future.delayed(Duration(milliseconds: retryDelayMs));
+          if (attempts < maxRetries) {
+            debugPrint('[${apiName ?? 'API'}] Waiting ${retryDelayMs}ms before retry...');
+            await Future.delayed(Duration(milliseconds: retryDelayMs));
+          }
           continue;
         }
 
@@ -174,9 +177,20 @@ abstract class BaseRepository {
         return response;
 
       } catch (e) {
-        // If it's already a DioException from Imunify360, rethrow immediately
-        if (e is DioException && e.message?.contains('Imunify360') == true) {
-          rethrow;
+        if (e is DioException) {
+          final isImunify = e.message?.contains('Imunify360') == true;
+          final noRetry = e.requestOptions.extra['noRetry'] == true;
+          // Transport/timeout errors are already retried by RetryInterceptor (unless noRetry);
+          // retrying them here again multiplies total attempts and blocks callers.
+          final isTransportError = e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.sendTimeout ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.cancel;
+
+          if (isImunify || noRetry || isTransportError) {
+            rethrow;
+          }
         }
 
         debugPrint('[${apiName ?? 'API'}] Error on attempt $attempts: $e');

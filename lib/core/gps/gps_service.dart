@@ -178,16 +178,24 @@ class GpsService {
     }
   }
 
+  /// Default timeout for reverse geocoding HTTP requests so the location
+  /// widget falls back to coordinates quickly when the geocoding host hangs.
+  static const Duration defaultReverseGeoTimeout = Duration(seconds: 5);
+
   /// Check if reverse geocoding is available
-  bool get isReverseGeoEnabled => AppInfo.gpsReverseGeoUrl.isNotEmpty;
+  bool get isReverseGeoEnabled => AppInfo.gpsReverseGeoUrl.trim().isNotEmpty;
 
   /// Get address and weather info from coordinates using reverse geocoding API
   /// URL template from GPS_REVERSE_GEO_URL env variable
   /// Replaces {lat} and {lon} with actual coordinates
   /// Returns a map with "address" and "weatherIcon" fields
   /// Returns null if URL is empty or request fails
-  Future<Map<String, String?>?> reverseGeocode(double latitude, double longitude) async {
-    final urlTemplate = AppInfo.gpsReverseGeoUrl;
+  Future<Map<String, String?>?> reverseGeocode(
+    double latitude,
+    double longitude, {
+    Duration timeout = defaultReverseGeoTimeout,
+  }) async {
+    final urlTemplate = AppInfo.gpsReverseGeoUrl.trim();
     
     if (urlTemplate.isEmpty) {
       debugPrint('GpsService: GPS_REVERSE_GEO_URL is not configured');
@@ -202,7 +210,7 @@ class GpsService {
     debugPrint('GpsService: Fetching data from $url');
 
     try {
-      final response = await _httpGet(url);
+      final response = await _httpGet(url, timeout: timeout);
       if (response != null) {
         // Parse JSON response
         final jsonData = json.decode(response);
@@ -248,21 +256,25 @@ class GpsService {
     }
   }
 
-  /// Simple HTTP GET request with User-Agent header
-  /// User-Agent is required by some APIs like Nominatim (OpenStreetMap)
-  Future<String?> _httpGet(String url) async {
+  /// Simple HTTP GET request with User-Agent header and fail-fast timeout.
+  /// User-Agent is required by some APIs like Nominatim (OpenStreetMap).
+  Future<String?> _httpGet(
+    String url, {
+    Duration timeout = defaultReverseGeoTimeout,
+  }) async {
+    final client = HttpClient()..connectionTimeout = timeout;
     try {
       final uri = Uri.parse(url);
-      final client = HttpClient();
-      final request = await client.getUrl(uri);
+      final request = await client.getUrl(uri).timeout(timeout);
 
       // Add User-Agent header (required by Nominatim API)
       request.headers.set('User-Agent', '${AppInfo.name}/1.0 (Flutter App)');
 
-      final response = await request.close();
+      final response = await request.close().timeout(timeout);
 
       if (response.statusCode == 200) {
-        final contents = await response.transform(const Utf8Decoder()).join();
+        final contents =
+            await response.transform(const Utf8Decoder()).join().timeout(timeout);
         return contents;
       } else {
         debugPrint('GpsService: HTTP error ${response.statusCode}');
@@ -271,6 +283,8 @@ class GpsService {
     } catch (e) {
       debugPrint('GpsService: HTTP request failed - $e');
       return null;
+    } finally {
+      client.close(force: true);
     }
   }
 }

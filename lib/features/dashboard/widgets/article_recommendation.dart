@@ -21,7 +21,7 @@ class ArticleRecommendation extends ConsumerWidget {
 
     return recommendedAsync.when(
       loading: () => _buildShimmerLoading(context),
-      error: (error, stack) => _buildError(context, ref),
+      error: (error, stack) => const SizedBox.shrink(),
       data: (articles) {
         if (articles.isEmpty) return const SizedBox.shrink();
         
@@ -113,31 +113,6 @@ class ArticleRecommendation extends ConsumerWidget {
           },
         ),
       ],
-    );
-  }
-
-  Widget _buildError(BuildContext context, WidgetRef ref) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 8),
-            const Text('Failed to load recommendations'),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () => ref.read(recommendedArticlesProvider.notifier).refresh(),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

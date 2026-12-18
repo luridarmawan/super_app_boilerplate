@@ -65,6 +65,7 @@ class ArticleListFromApi extends ConsumerWidget {
   final ValueChanged<Article>? onArticleTap;
   final bool isHorizontal;
   final double? horizontalHeight;
+  final double bottomSpacing;
 
   const ArticleListFromApi({
     super.key,
@@ -74,7 +75,16 @@ class ArticleListFromApi extends ConsumerWidget {
     this.onArticleTap,
     this.isHorizontal = false,
     this.horizontalHeight = 220,
+    this.bottomSpacing = 0,
   });
+
+  Widget _withBottomSpacing(Widget child) {
+    if (bottomSpacing <= 0) return child;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomSpacing),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,24 +93,30 @@ class ArticleListFromApi extends ConsumerWidget {
 
     return articlesAsync.when(
       // Loading state - Shimmer skeleton untuk UX yang lebih baik
-      loading: () => _buildShimmerLoading(context),
+      loading: () => _withBottomSpacing(_buildShimmerLoading(context)),
 
-      // Error state
-      error: (error, stack) => _buildError(context, ref),
+      // Hide widget completely when the article API is unreachable or fails
+      error: (error, stack) => const SizedBox.shrink(),
 
       // Success state
       data: (articles) {
+        if (articles.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
         // Convert ArticleModel ke Article
         final articleList = articles.map(Article.fromModel).toList();
 
-        return ArticleList(
-          articles: articleList,
-          title: title,
-          seeAllText: seeAllText,
-          onSeeAllTap: onSeeAllTap ?? () => context.push('/news'),
-          onArticleTap: onArticleTap,
-          isHorizontal: isHorizontal,
-          horizontalHeight: horizontalHeight,
+        return _withBottomSpacing(
+          ArticleList(
+            articles: articleList,
+            title: title,
+            seeAllText: seeAllText,
+            onSeeAllTap: onSeeAllTap ?? () => context.push('/news'),
+            onArticleTap: onArticleTap,
+            isHorizontal: isHorizontal,
+            horizontalHeight: horizontalHeight,
+          ),
         );
       },
     );
@@ -173,50 +189,6 @@ class ArticleListFromApi extends ConsumerWidget {
       itemBuilder: (context, index) {
         return _VerticalArticleShimmer(colorScheme: colorScheme);
       },
-    );
-  }
-
-  Widget _buildError(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              title!,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-          ),
-        const SizedBox(height: 16),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  size: 48,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Failed to load articles',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => ref.read(articlesProvider.notifier).refresh(),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -34,20 +34,22 @@ class _LocationDisplayWidgetState extends ConsumerState<LocationDisplayWidget> {
     super.initState();
     // Initialize GPS after first frame and get location immediately if ready
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (AppInfo.enableGps) {
-        await ref.read(gpsProvider.notifier).initialize();
+      if (!mounted || !AppInfo.enableGps) return;
 
-        // If GPS is ready (service enabled & has permission), get location immediately
-        final gpsState = ref.read(gpsProvider);
-        if (gpsState.isReady) {
-          _getCurrentLocation();
-        }
+      await ref.read(gpsProvider.notifier).initialize();
+      if (!mounted) return;
+
+      // If GPS is ready (service enabled & has permission), get location immediately
+      final gpsState = ref.read(gpsProvider);
+      if (gpsState.isReady) {
+        _getCurrentLocation();
       }
     });
   }
 
   Future<void> _getCurrentLocation() async {
     final position = await ref.read(gpsProvider.notifier).getCurrentLocation();
+    if (!mounted) return;
 
     if (position != null) {
       if (widget.onLocationUpdated != null) {

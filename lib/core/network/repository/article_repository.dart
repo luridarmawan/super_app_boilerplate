@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api_client.dart';
@@ -90,10 +92,58 @@ class ArticleRepository extends BaseRepository {
   /// Configured via ARTICLE_API_URL in .env file
   static String get _articleLastApiUrl => AppInfo.articleLastApiURL;
 
-  ArticleRepository({required super.apiClient});
+  /// Timeout singkat agar widget artikel di dashboard gagal cepat bila API
+  /// tidak bisa diakses.
+  static const Duration defaultRequestTimeout = Duration(seconds: 5);
+
+  final Duration requestTimeout;
+
+  ArticleRepository({
+    required super.apiClient,
+    this.requestTimeout = defaultRequestTimeout,
+  });
+
+  Future<Response> _fetchPublicContent(
+    String url, {
+    required String apiName,
+  }) {
+    final cancelToken = CancelToken();
+    return fetchWithCloudflareRetry(
+      () => dio.get(
+        url,
+        cancelToken: cancelToken,
+        options: Options(
+          sendTimeout: requestTimeout,
+          receiveTimeout: requestTimeout,
+          headers: {
+            'User-Agent': ApiConfig.browserUserAgent,
+            'Accept': 'application/json, text/plain, */*',
+            'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
+          },
+          extra: const {
+            'skipAuth': true,
+            'noRetry': true,
+          },
+        ),
+      ),
+      apiName: apiName,
+      maxRetries: 1,
+    ).timeout(
+      requestTimeout,
+      onTimeout: () {
+        if (!cancelToken.isCancelled) {
+          cancelToken.cancel('$apiName request timed out');
+        }
+        throw TimeoutException(
+          '$apiName request timed out after ${requestTimeout.inMilliseconds}ms',
+          requestTimeout,
+        );
+      },
+    );
+  }
 
   /// Ambil semua artikel
-  /// 
+  ///
   /// Contoh penggunaan:
   /// ```dart
   /// final response = await articleRepository.getArticles();
@@ -105,20 +155,12 @@ class ArticleRepository extends BaseRepository {
   /// ```
   Future<BaseResponse<List<ArticleModel>>> getArticles() async {
     try {
-      // Fetch with bot protection retry and browser-like headers
-      final response = await fetchWithCloudflareRetry(
-        () => dio.get(
-          _articleLastApiUrl,
-          options: Options(
-            headers: {
-              'User-Agent': ApiConfig.browserUserAgent,
-              'Accept': 'application/json, text/plain, */*',
-              'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
-            },
-          ),
-        ),
-        apiName: 'Article',
-      );
+      final url = _articleLastApiUrl.trim();
+      if (url.isEmpty) {
+        return BaseResponse.success(data: const <ArticleModel>[]);
+      }
+
+      final response = await _fetchPublicContent(url, apiName: 'Article');
 
       if (response.statusCode == 200 && response.data != null) {
         final List<ArticleModel> articles = [];
@@ -171,21 +213,12 @@ class ArticleRepository extends BaseRepository {
   /// Ambil detail artikel berdasarkan slug
   Future<BaseResponse<ArticleModel>> getArticleBySlug(String slug) async {
     try {
-      final url = AppInfo.articleApiURL.replaceAll('{slug}', slug);
+      final url = AppInfo.articleApiURL.replaceAll('{slug}', slug).trim();
+      if (url.isEmpty) {
+        return BaseResponse.error(message: 'Article URL is not configured');
+      }
 
-      final response = await fetchWithCloudflareRetry(
-        () => dio.get(
-          url,
-          options: Options(
-            headers: {
-              'User-Agent': ApiConfig.browserUserAgent,
-              'Accept': 'application/json, text/plain, */*',
-              'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
-            },
-          ),
-        ),
-        apiName: 'Article Detail',
-      );
+      final response = await _fetchPublicContent(url, apiName: 'Article Detail');
 
       if (response.statusCode == 200 && response.data != null) {
         dynamic data = response.data;
@@ -222,17 +255,13 @@ class ArticleRepository extends BaseRepository {
   /// Ambil artikel rekomendasi
   Future<BaseResponse<List<ArticleModel>>> getRecommendedArticles() async {
     try {
-      final response = await fetchWithCloudflareRetry(
-        () => dio.get(
-          AppInfo.articleRecommendationApiURL,
-          options: Options(
-            headers: {
-              'User-Agent': ApiConfig.browserUserAgent,
-              'Accept': 'application/json, text/plain, */*',
-              'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
-            },
-          ),
-        ),
+      final url = AppInfo.articleRecommendationApiURL.trim();
+      if (url.isEmpty) {
+        return BaseResponse.success(data: const <ArticleModel>[]);
+      }
+
+      final response = await _fetchPublicContent(
+        url,
         apiName: 'Article Recommendation',
       );
 
@@ -267,17 +296,13 @@ class ArticleRepository extends BaseRepository {
   /// Ambil artikel cover story
   Future<BaseResponse<List<ArticleModel>>> getCoverStoryArticles() async {
     try {
-      final response = await fetchWithCloudflareRetry(
-        () => dio.get(
-          AppInfo.articleCoverApiURL,
-          options: Options(
-            headers: {
-              'User-Agent': ApiConfig.browserUserAgent,
-              'Accept': 'application/json, text/plain, */*',
-              'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
-            },
-          ),
-        ),
+      final url = AppInfo.articleCoverApiURL.trim();
+      if (url.isEmpty) {
+        return BaseResponse.success(data: const <ArticleModel>[]);
+      }
+
+      final response = await _fetchPublicContent(
+        url,
         apiName: 'Article Cover Story',
       );
 
