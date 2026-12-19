@@ -127,8 +127,8 @@ app.*.symbols
 # Firebase
 **/google-services.json
 
-# Pubspec (di boilerplate, pubspec.yaml dan pubspec.lock [via *.lock] di-ignore agar tidak bentrok dengan app turunan.
-# Di repo aplikasi turunan, hapus baris `pubspec.yaml`, aktifkan `!pubspec.lock`, lalu commit keduanya agar build konsisten)
+# Pubspec (ignored in this boilerplate along with pubspec.lock [via *.lock] to avoid conflicts with derived apps.
+# In derived app repos, remove `pubspec.yaml`, uncomment `!pubspec.lock`, and commit both for reproducible builds)
 pubspec.yaml
 # !pubspec.lock
 
