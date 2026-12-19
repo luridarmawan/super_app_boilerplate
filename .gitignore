@@ -127,7 +127,10 @@ app.*.symbols
 # Firebase
 **/google-services.json
 
+# Pubspec (di boilerplate, pubspec.yaml dan pubspec.lock [via *.lock] di-ignore agar tidak bentrok dengan app turunan.
+# Di repo aplikasi turunan, hapus baris `pubspec.yaml`, aktifkan `!pubspec.lock`, lalu commit keduanya agar build konsisten)
 pubspec.yaml
+# !pubspec.lock
 
 # External Modules (managed by tool/manage_external_modules.dart)
 modules/
