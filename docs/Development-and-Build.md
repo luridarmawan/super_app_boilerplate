@@ -283,5 +283,6 @@ dart run tool/sync_modules.dart
 ## 📚 Dokumentasi Terkait
 
 - [Release.md](Release.md) - Panduan release & keystore
+- [Shorebird.md](Shorebird.md) - Panduan Shorebird Code Push (opt-in OTA patch)
 - [SubModule.md](SubModule.md) - External modules integration
 - [API.md](API.md) - Network layer configuration

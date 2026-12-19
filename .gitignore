@@ -134,3 +134,7 @@ modules/
 !lib/modules/
 !modules/.gitkeep
 modules.yaml
+
+# Shorebird (opt-in; di boilerplate di-ignore agar app_id uji coba tidak terpakai app turunan.
+# Di repo aplikasi turunan yang memakai Shorebird, hapus baris ini dan commit shorebird.yaml)
+shorebird.yaml
