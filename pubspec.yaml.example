@@ -173,6 +173,7 @@ flutter:
     - assets/images/icons/
     - assets/images/logo/
     - assets/images/banners/
+    # - shorebird.yaml  # Opt-in: otomatis ditambahkan oleh `shorebird init` jika memakai Shorebird
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
