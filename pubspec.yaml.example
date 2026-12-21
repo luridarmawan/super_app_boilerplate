@@ -106,6 +106,9 @@ dependencies:
   # Package Info (version from pubspec)
   package_info_plus: ^10.2.2
 
+  # Shorebird Code Push (read active patch number)
+  shorebird_code_push: ^2.0.7
+
   # Module Interface (shared with submodules)
   module_interface:
     path: packages/module_interface
