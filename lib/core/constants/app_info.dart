@@ -55,6 +55,13 @@ class AppInfo {
   /// Full version with build number
   static String get fullVersion => '$_version+$_buildNumber';
 
+  /// Compact version string with build number and optional Shorebird patch number
+  /// e.g. `v2.1.1+17` or `v2.1.1+17 (patch 1)`
+  static String get fullVersionWithPatch {
+    final base = 'v$fullVersion';
+    return _patchNumber != null ? '$base (patch $_patchNumber)' : base;
+  }
+
   /// Version string with optional Shorebird patch number
   static String get versionWithPatch =>
       _patchNumber != null ? '$_version (patch $_patchNumber)' : _version;

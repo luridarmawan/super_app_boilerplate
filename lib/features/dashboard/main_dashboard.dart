@@ -408,7 +408,29 @@ class _MainDashboardState extends ConsumerState<MainDashboard> {
               },
             ),
 
-            const SizedBox(height: 100), // Space for bottom nav
+            // Footer version & Shorebird patch number
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                24,
+                16,
+                AppInfo.footerEnable
+                    ? 100
+                    : 24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Center(
+                child: Text(
+                  AppInfo.fullVersionWithPatch,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant
+                            .withValues(alpha: 0.7),
+                      ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
