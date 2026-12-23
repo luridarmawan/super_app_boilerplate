@@ -121,8 +121,8 @@ const Map<String, String> idStrings = {
   'darkMode': 'Mode Gelap',
   'languageAndRegion': 'Bahasa & Wilayah',
   'language': 'Bahasa',
-  'layout': 'Tata Letak',
-  'sidebarPosition': 'Posisi Bilah Sisi',
+  'layout': 'Layout',
+  'sidebarPosition': 'Posisi Sidebar',
   'showQuickActionsLabel': 'Tampilkan Aksi Cepat',
   'showQuickActionsDesc': 'Tampilkan menu aksi cepat di dasbor',
   'quickActionsManager': 'Kelola Aksi Cepat',
@@ -144,12 +144,12 @@ const Map<String, String> idStrings = {
   'useCustomApi': 'Gunakan API backend kustom',
 
   // Theme Templates
-  'defaultBlue': 'Biru Bawaan',
-  'modernPurple': 'Ungu Modern',
-  'elegantGreen': 'Hijau Elegan',
-  'warmOrange': 'Oranye Hangat',
-  'sweetBrown': 'Cokelat Manis',
-  'darkModeTheme': 'Mode Gelap',
+  'defaultBlue': 'Default Blue',
+  'modernPurple': 'Modern Purple',
+  'elegantGreen': 'Elegant Green',
+  'warmOrange': 'Warm Orange',
+  'sweetBrown': 'Sweet Brown',
+  'darkModeTheme': 'Dark Mode',
 
   // Help & Support
   'searchHelpArticles': 'Cari artikel bantuan...',
