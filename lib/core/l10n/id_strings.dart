@@ -98,7 +98,7 @@ const Map<String, String> idStrings = {
   'guestUser': 'Pengguna Tamu',
   'pleaseLoginToContinue': 'Silakan masuk untuk melanjutkan',
   'editProfile': 'Ubah Profil',
-  'workspace': 'Ruang Kerja',
+  'workspace': 'Workspace',
   'security': 'Keamanan',
 
   // Scan & Photo
@@ -277,11 +277,11 @@ const Map<String, String> idStrings = {
   'maintenanceRetry': 'Coba Lagi',
 
   // Update App
-  'updateAvailableTitle': 'Pembaruan Tersedia',
+  'updateAvailableTitle': 'Update Tersedia',
   'updateAvailableDescription': 'Versi terbaru ({version}) telah tersedia. Versi Anda saat ini: {currentVersion}. Perbarui aplikasi untuk mendapatkan fitur dan perbaikan terbaru.',
   'updateDismiss': 'Abaikan',
-  'updateNow': 'Perbarui Aplikasi',
-  'updateContinue': 'Lanjutkan Tanpa Memperbarui',
-  'updateRequiredTitle': 'Pembaruan Wajib',
+  'updateNow': 'Update Aplikasi',
+  'updateContinue': 'Lanjutkan Tanpa Update',
+  'updateRequiredTitle': 'Wajib Update',
   'updateRequiredDescription': 'Versi {version} wajib digunakan untuk melanjutkan. Versi Anda saat ini: {currentVersion}. Silakan perbarui aplikasi terlebih dahulu.',
 };
