@@ -51,6 +51,22 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
     final menuOnRight = onMenuTap != null &&
         ref.watch(sidebarPositionProvider) == SidebarPosition.right;
     final menuTooltip = MaterialLocalizations.of(context).openAppDrawerTooltip;
+    final notificationButton = showNotification && AppInfo.enableNotification
+        ? IconButton(
+            icon: Badge(
+              isLabelVisible: unreadCount > 0,
+              label: Text(
+                unreadCount > 99 ? '99+' : unreadCount.toString(),
+                style: const TextStyle(fontSize: 10),
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: onNotificationTap,
+          )
+        : null;
+    // Saat hamburger di kanan, notifikasi pindah ke kiri (layout dicerminkan)
+    // agar lebar kiri & kanan seimbang dan title tetap rata tengah.
+    final notificationOnLeft = menuOnRight && leading == null && notificationButton != null;
 
     return AppBar(
       elevation: elevation ?? 0,
@@ -65,7 +81,7 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
               tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
-          : null),
+          : (notificationOnLeft ? notificationButton : null)),
       title: showLogo && logo != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
@@ -126,18 +142,8 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
               ),
             ),
           ),
-        if (showNotification && AppInfo.enableNotification)
-          IconButton(
-            icon: Badge(
-              isLabelVisible: unreadCount > 0,
-              label: Text(
-                unreadCount > 99 ? '99+' : unreadCount.toString(),
-                style: const TextStyle(fontSize: 10),
-              ),
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            onPressed: onNotificationTap,
-          ),
+        if (notificationButton != null && !notificationOnLeft)
+          notificationButton,
         ...?actions,
         if (menuOnRight)
           IconButton(
@@ -200,6 +206,22 @@ class CustomSliverHeader extends ConsumerWidget {
     final menuOnRight = onMenuTap != null &&
         ref.watch(sidebarPositionProvider) == SidebarPosition.right;
     final menuTooltip = MaterialLocalizations.of(context).openAppDrawerTooltip;
+    final notificationButton = showNotification && AppInfo.enableNotification
+        ? IconButton(
+            icon: Badge(
+              isLabelVisible: unreadCount > 0,
+              label: Text(
+                unreadCount > 99 ? '99+' : unreadCount.toString(),
+                style: const TextStyle(fontSize: 10),
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: onNotificationTap,
+          )
+        : null;
+    // Saat hamburger di kanan, notifikasi pindah ke kiri (layout dicerminkan)
+    // agar lebar kiri & kanan seimbang dan title tetap rata tengah.
+    final notificationOnLeft = menuOnRight && notificationButton != null;
 
     return SliverAppBar(
       expandedHeight: expandedHeight,
@@ -216,7 +238,7 @@ class CustomSliverHeader extends ConsumerWidget {
               tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
-          : null,
+          : (notificationOnLeft ? notificationButton : null),
       flexibleSpace: flexibleSpace ??
           FlexibleSpaceBar(
             centerTitle: true,
@@ -258,18 +280,8 @@ class CustomSliverHeader extends ConsumerWidget {
               ),
             ),
           ),
-        if (showNotification && AppInfo.enableNotification)
-          IconButton(
-            icon: Badge(
-              isLabelVisible: unreadCount > 0,
-              label: Text(
-                unreadCount > 99 ? '99+' : unreadCount.toString(),
-                style: const TextStyle(fontSize: 10),
-              ),
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            onPressed: onNotificationTap,
-          ),
+        if (notificationButton != null && !notificationOnLeft)
+          notificationButton,
         ...?actions,
         if (menuOnRight)
           IconButton(
