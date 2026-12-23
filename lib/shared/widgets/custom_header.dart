@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:super_app/core/config/app_config.dart';
 import 'package:super_app/core/network/connectivity/connectivity_provider.dart';
 import 'package:super_app/core/notification/notification_provider.dart';
 import 'package:super_app/core/constants/app_info.dart';
@@ -46,7 +47,11 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
     final unreadCount = AppInfo.enableNotification 
         ? ref.watch(unreadNotificationCountProvider) 
         : 0;
-    
+    // Posisi ikon hamburger mengikuti konfigurasi posisi sidebar
+    final menuOnRight = onMenuTap != null &&
+        ref.watch(sidebarPositionProvider) == SidebarPosition.right;
+    final menuTooltip = MaterialLocalizations.of(context).openAppDrawerTooltip;
+
     return AppBar(
       elevation: elevation ?? 0,
       scrolledUnderElevation: 2,
@@ -54,9 +59,10 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
       surfaceTintColor: colorScheme.surfaceTint,
       centerTitle: centerTitle,
       automaticallyImplyLeading: automaticallyImplyLeading,
-      leading: leading ?? (onMenuTap != null
+      leading: leading ?? (onMenuTap != null && !menuOnRight
           ? IconButton(
               icon: const Icon(Icons.menu),
+              tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
           : null),
@@ -133,6 +139,12 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
             onPressed: onNotificationTap,
           ),
         ...?actions,
+        if (menuOnRight)
+          IconButton(
+            icon: const Icon(Icons.menu),
+            tooltip: menuTooltip,
+            onPressed: onMenuTap,
+          ),
         const SizedBox(width: 8),
       ],
     );
@@ -184,7 +196,11 @@ class CustomSliverHeader extends ConsumerWidget {
     final unreadCount = AppInfo.enableNotification 
         ? ref.watch(unreadNotificationCountProvider) 
         : 0;
-    
+    // Posisi ikon hamburger mengikuti konfigurasi posisi sidebar
+    final menuOnRight = onMenuTap != null &&
+        ref.watch(sidebarPositionProvider) == SidebarPosition.right;
+    final menuTooltip = MaterialLocalizations.of(context).openAppDrawerTooltip;
+
     return SliverAppBar(
       expandedHeight: expandedHeight,
       floating: floating,
@@ -194,9 +210,10 @@ class CustomSliverHeader extends ConsumerWidget {
       scrolledUnderElevation: 2,
       backgroundColor: colorScheme.surface,
       surfaceTintColor: colorScheme.surfaceTint,
-      leading: onMenuTap != null
+      leading: onMenuTap != null && !menuOnRight
           ? IconButton(
               icon: const Icon(Icons.menu),
+              tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
           : null,
@@ -254,6 +271,12 @@ class CustomSliverHeader extends ConsumerWidget {
             onPressed: onNotificationTap,
           ),
         ...?actions,
+        if (menuOnRight)
+          IconButton(
+            icon: const Icon(Icons.menu),
+            tooltip: menuTooltip,
+            onPressed: onMenuTap,
+          ),
         const SizedBox(width: 8),
       ],
     );
