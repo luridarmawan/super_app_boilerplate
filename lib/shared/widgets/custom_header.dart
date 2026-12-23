@@ -67,6 +67,23 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
     // Saat hamburger di kanan, notifikasi pindah ke kiri (layout dicerminkan)
     // agar lebar kiri & kanan seimbang dan title tetap rata tengah.
     final notificationOnLeft = menuOnRight && leading == null && notificationButton != null;
+    final canPop =
+        automaticallyImplyLeading && (ModalRoute.of(context)?.canPop ?? false);
+    final hasNotificationOnRight =
+        notificationButton != null && !notificationOnLeft;
+    final hasExtraActions = actions != null && actions!.isNotEmpty;
+    final hasRightContent =
+        isOffline || hasNotificationOnRight || hasExtraActions || menuOnRight;
+    // Saat centerTitle true dan hanya satu sisi yang punya ikon, seimbangkan
+    // lebar slot kiri/kanan agar area title tetap simetris.
+    final balanceLeading =
+        centerTitle &&
+        menuOnRight &&
+        leading == null &&
+        !notificationOnLeft &&
+        !canPop;
+    final balanceActions =
+        centerTitle && !menuOnRight && onMenuTap != null && !hasRightContent;
 
     return AppBar(
       elevation: elevation ?? 0,
@@ -81,7 +98,11 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
               tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
-          : (notificationOnLeft ? notificationButton : null)),
+          : (notificationOnLeft
+              ? notificationButton
+              : (balanceLeading
+                  ? const SizedBox(width: kToolbarHeight)
+                  : null))),
       title: showLogo && logo != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
@@ -151,6 +172,8 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
             tooltip: menuTooltip,
             onPressed: onMenuTap,
           ),
+        if (balanceActions)
+          const SizedBox(width: 48),
         const SizedBox(width: 8),
       ],
     );
@@ -222,6 +245,15 @@ class CustomSliverHeader extends ConsumerWidget {
     // Saat hamburger di kanan, notifikasi pindah ke kiri (layout dicerminkan)
     // agar lebar kiri & kanan seimbang dan title tetap rata tengah.
     final notificationOnLeft = menuOnRight && notificationButton != null;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final hasNotificationOnRight =
+        notificationButton != null && !notificationOnLeft;
+    final hasExtraActions = actions != null && actions!.isNotEmpty;
+    final hasRightContent =
+        isOffline || hasNotificationOnRight || hasExtraActions || menuOnRight;
+    final balanceLeading = menuOnRight && !notificationOnLeft && !canPop;
+    final balanceActions =
+        !menuOnRight && onMenuTap != null && !hasRightContent;
 
     return SliverAppBar(
       expandedHeight: expandedHeight,
@@ -238,7 +270,11 @@ class CustomSliverHeader extends ConsumerWidget {
               tooltip: menuTooltip,
               onPressed: onMenuTap,
             )
-          : (notificationOnLeft ? notificationButton : null),
+          : (notificationOnLeft
+              ? notificationButton
+              : (balanceLeading
+                  ? const SizedBox(width: kToolbarHeight)
+                  : null)),
       flexibleSpace: flexibleSpace ??
           FlexibleSpaceBar(
             centerTitle: true,
@@ -289,6 +325,8 @@ class CustomSliverHeader extends ConsumerWidget {
             tooltip: menuTooltip,
             onPressed: onMenuTap,
           ),
+        if (balanceActions)
+          const SizedBox(width: 48),
         const SizedBox(width: 8),
       ],
     );
