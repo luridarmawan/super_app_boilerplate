@@ -361,7 +361,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.sendTimeout) {
-        errorMessage = 'Koneksi timeout. Silakan coba lagi.';
+        errorMessage = 'Waktu koneksi habis. Silakan coba lagi.';
       } else if (e.type == DioExceptionType.connectionError) {
         errorMessage = 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
       } else if (e.response != null) {
@@ -388,7 +388,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       return AuthResult.failure(errorMessage);
     } catch (e) {
       _log('[AUTH] GENERAL EXCEPTION during login: ${e.runtimeType}');
-      return AuthResult.failure('Login gagal: ${e.toString()}');
+      return AuthResult.failure('Gagal masuk: ${e.toString()}');
     }
   }
 
@@ -406,7 +406,7 @@ class CustomApiAuthProvider implements BaseAuthService {
           !(uri.isScheme('http') || uri.isScheme('https'))) {
         _log('[AUTH-REG] ERROR: AUTH_REGISTER_URL is not configured');
         return AuthResult.failure(
-          'URL registrasi belum dikonfigurasi (AUTH_REGISTER_URL)',
+          'URL pendaftaran belum dikonfigurasi (AUTH_REGISTER_URL)',
         );
       }
 
@@ -447,7 +447,7 @@ class CustomApiAuthProvider implements BaseAuthService {
 
       if (response.statusCode != 200 && response.statusCode != 201) {
         final data = response.data;
-        String errorMessage = 'Registrasi gagal (${response.statusCode})';
+        String errorMessage = 'Pendaftaran gagal (${response.statusCode})';
         if (data is Map<String, dynamic>) {
           errorMessage = data['message']?.toString() ??
               data['msg']?.toString() ??
@@ -473,7 +473,7 @@ class CustomApiAuthProvider implements BaseAuthService {
             (responseData['data'] is Map
                 ? responseData['data']['message']?.toString()
                 : null) ??
-            'Registrasi gagal';
+            'Pendaftaran gagal';
         return AuthResult.failure(errorMessage);
       }
 
@@ -530,7 +530,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.sendTimeout) {
-        return AuthResult.failure('Koneksi timeout. Silakan coba lagi.');
+        return AuthResult.failure('Waktu koneksi habis. Silakan coba lagi.');
       }
       if (e.type == DioExceptionType.connectionError) {
         return AuthResult.failure(
@@ -546,10 +546,10 @@ class CustomApiAuthProvider implements BaseAuthService {
           return AuthResult.failure(msg);
         }
       }
-      return AuthResult.failure('Registrasi gagal: ${e.message}');
+      return AuthResult.failure('Pendaftaran gagal: ${e.message}');
     } catch (e) {
       _log('[AUTH-REG] ERROR: ${e.runtimeType}');
-      return AuthResult.failure('Registrasi gagal: ${e.toString()}');
+      return AuthResult.failure('Pendaftaran gagal: ${e.toString()}');
     }
   }
 
@@ -592,7 +592,7 @@ class CustomApiAuthProvider implements BaseAuthService {
 
     if (userData == null) {
       _log('[GAUTH] ERROR: No user data in response');
-      return AuthResult.failure('Data user tidak ditemukan dalam response');
+      return AuthResult.failure('Data pengguna tidak ditemukan dalam respons');
     }
 
     // Extract JWT token - check multiple possible locations
@@ -792,7 +792,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       if (e.toString().contains('canceled') || e.toString().contains('cancelled')) {
         return AuthResult.failure('Login dibatalkan');
       }
-      return AuthResult.failure('Login Google gagal: ${e.toString()}');
+      return AuthResult.failure('Gagal masuk dengan Google: ${e.toString()}');
     }
   }
 
@@ -890,18 +890,18 @@ class CustomApiAuthProvider implements BaseAuthService {
         } else {
           final errorMessage = responseData['message']?.toString() ??
                              responseData['msg']?.toString() ??
-                             'Gagal mengirim email reset password';
+                             'Gagal mengirim email pengaturan ulang kata sandi';
           _log('[AUTH] <<< PASSWORD RESET REQUEST FAILED: $errorMessage');
           return AuthResult.failure(errorMessage);
         }
       } else {
         _log('[AUTH] ERROR: Unexpected response status ${response.statusCode}');
-        return AuthResult.failure('Gagal mengirim email reset password (Status: ${response.statusCode})');
+        return AuthResult.failure('Gagal mengirim email pengaturan ulang kata sandi (Status: ${response.statusCode})');
       }
     } on DioException catch (e) {
       _log('[AUTH] DIO EXCEPTION in sendPasswordResetEmail: ${e.type} (status: ${e.response?.statusCode})');
 
-      String errorMessage = 'Gagal mengirim email reset password';
+      String errorMessage = 'Gagal mengirim email pengaturan ulang kata sandi';
       if (e.response?.data is Map<String, dynamic>) {
         errorMessage = e.response?.data['message']?.toString() ??
                        e.response?.data['msg']?.toString() ??
@@ -910,7 +910,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       return AuthResult.failure(errorMessage);
     } catch (e) {
       _log('[AUTH] GENERAL EXCEPTION in sendPasswordResetEmail: ${e.runtimeType}');
-      return AuthResult.failure('Gagal mengirim email reset password: ${e.toString()}');
+      return AuthResult.failure('Gagal mengirim email pengaturan ulang kata sandi: ${e.toString()}');
     }
   }
 
@@ -923,7 +923,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       final changePasswordUrl = AppInfo.authResetPasswordUrl;
       if (changePasswordUrl.isEmpty) {
         _log('[AUTH] ERROR: AUTH_RESET_PASSWORD_URL is empty');
-        return AuthResult.failure('URL ubah password belum dikonfigurasi');
+        return AuthResult.failure('URL ubah kata sandi belum dikonfigurasi');
       }
       _log('[AUTH] >>> Starting Change Password: $changePasswordUrl');
 
@@ -985,7 +985,7 @@ class CustomApiAuthProvider implements BaseAuthService {
       if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.sendTimeout) {
-        errorMessage = 'Koneksi timeout. Silakan coba lagi.';
+        errorMessage = 'Waktu koneksi habis. Silakan coba lagi.';
       } else if (e.type == DioExceptionType.connectionError) {
         errorMessage = 'Tidak dapat terhubung ke server.';
       } else if (e.response?.data is Map<String, dynamic>) {
@@ -1014,9 +1014,9 @@ class CustomApiAuthProvider implements BaseAuthService {
         _authStateController.add(_currentUser);
         return AuthResult.success(_currentUser!);
       }
-      return AuthResult.failure('User tidak ditemukan');
+      return AuthResult.failure('Pengguna tidak ditemukan');
     } catch (e) {
-      return AuthResult.failure('Gagal update profil');
+      return AuthResult.failure('Gagal memperbarui profil');
     }
   }
 

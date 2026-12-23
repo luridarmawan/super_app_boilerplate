@@ -727,7 +727,7 @@ class OdooClient {
   OdooSession _requireSession() {
     final current = _session;
     if (current == null) {
-      throw OdooException('Belum login ke Odoo', code: OdooException.notAuthenticated);
+      throw OdooException('Belum masuk ke Odoo', code: OdooException.notAuthenticated);
     }
     return current;
   }

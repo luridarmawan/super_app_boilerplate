@@ -83,7 +83,7 @@ class OdooAuthProvider implements BaseAuthService {
       return AuthResult.failure(_networkMessage(e));
     } catch (e) {
       debugPrint('[ODOO-AUTH] signIn error: $e');
-      return AuthResult.failure('Login gagal: $e');
+      return AuthResult.failure('Gagal masuk: $e');
     }
   }
 
@@ -114,13 +114,13 @@ class OdooAuthProvider implements BaseAuthService {
 
   @override
   Future<AuthResult> sendEmailVerification() async {
-    return AuthResult.failure('Verifikasi email tidak dipakai di Odoo');
+    return AuthResult.failure('Verifikasi email tidak digunakan di Odoo');
   }
 
   @override
   Future<AuthResult> sendPasswordResetEmail(String email) async {
     return AuthResult.failure(
-      'Reset kata sandi dilakukan lewat web Odoo (${_client.baseUrl}/web/reset_password).',
+      'Pengaturan ulang kata sandi dilakukan melalui web Odoo (${_client.baseUrl}/web/reset_password).',
     );
   }
 
@@ -143,7 +143,7 @@ class OdooAuthProvider implements BaseAuthService {
   Future<AuthResult> updateProfile({String? displayName, String? photoUrl}) async {
     final user = _currentUser;
     final session = _client.session;
-    if (user == null || session == null) return AuthResult.failure('User tidak ditemukan');
+    if (user == null || session == null) return AuthResult.failure('Pengguna tidak ditemukan');
     // Foto profil Odoo disimpan sebagai berkas di res.users, bukan URL; hanya nama yang diubah.
     final name = displayName?.trim() ?? '';
     if (name.isEmpty) return AuthResult.success(user);
@@ -261,7 +261,7 @@ class OdooAuthProvider implements BaseAuthService {
 
   String _message(OdooException e) {
     if (e.isAccessDenied) return 'Login atau kata sandi salah';
-    if (e.isSessionExpired) return 'Sesi berakhir, silakan login kembali';
+    if (e.isSessionExpired) return 'Sesi berakhir, silakan masuk kembali';
     return e.message;
   }
 
@@ -271,7 +271,7 @@ class OdooAuthProvider implements BaseAuthService {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.sendTimeout:
-        return 'Koneksi timeout. Silakan coba lagi.';
+        return 'Waktu koneksi habis. Silakan coba lagi.';
       case DioExceptionType.connectionError:
         return 'Tidak dapat terhubung ke server Odoo. Periksa ODOO_BASE_URL dan koneksi Anda.';
       default:
