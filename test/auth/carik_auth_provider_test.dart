@@ -203,6 +203,22 @@ void main() {
     expect(auth.currentUser, isNull);
   });
 
+  test('saved session without a token in SecureSessionStore is cleared on startup', () async {
+    SharedPreferences.setMockInitialValues({
+      'app_is_logged_in': true,
+      'app_saved_user': jsonEncode({'uid': 'user-1', 'email': 'test@example.id'}),
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    final dio = Dio(BaseOptions(validateStatus: (_) => true))..httpClientAdapter = server;
+    final staleAuth = CarikAuthProvider(baseUrl: '$_base/', dio: dio);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(staleAuth.currentUser, isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('app_is_logged_in'), isFalse);
+    expect(prefs.getString('app_saved_user'), isNull);
+  });
+
   test('live: against a real Carik server (CARIK_LIVE_URL)', () async {
     final url = Platform.environment['CARIK_LIVE_URL'];
     final email = Platform.environment['CARIK_LIVE_EMAIL'];

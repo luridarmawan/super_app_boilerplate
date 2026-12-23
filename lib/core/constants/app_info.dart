@@ -1,9 +1,10 @@
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:module_interface/module_interface.dart' show OdooClient, OdooConfig;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shorebird_code_push/shorebird_code_push.dart';
 
 /// Application information and branding configuration.
 /// This file stores constants from pubspec.yaml and .env file.
@@ -47,15 +48,48 @@ class AppInfo {
   static String _buildNumber = '1';
   static String get buildNumber => _buildNumber;
 
+  /// Shorebird patch number (null if running base release or non-Shorebird build)
+  static int? _patchNumber;
+  static int? get patchNumber => _patchNumber;
+
   /// Full version with build number
   static String get fullVersion => '$_version+$_buildNumber';
 
-  /// Initialize version info from pubspec.yaml
+  /// Compact version string with build number and optional Shorebird patch number
+  /// e.g. `v2.1.1+17` or `v2.1.1+17 (patch 1)`
+  static String get fullVersionWithPatch {
+    final base = 'v$fullVersion';
+    return _patchNumber != null ? '$base (patch $_patchNumber)' : base;
+  }
+
+  /// Version string with optional Shorebird patch number
+  static String get versionWithPatch =>
+      _patchNumber != null ? '$_version (patch $_patchNumber)' : _version;
+
+  /// Display version label with build number and optional Shorebird patch number
+  static String get versionLabel {
+    final base = 'v$_version build $_buildNumber';
+    return _patchNumber != null ? '$base (patch $_patchNumber)' : base;
+  }
+
+  /// Initialize version info from pubspec.yaml and Shorebird patch info
   /// Call this method in main() after WidgetsFlutterBinding.ensureInitialized()
   static Future<void> initialize() async {
     final packageInfo = await PackageInfo.fromPlatform();
     _version = packageInfo.version;
     _buildNumber = packageInfo.buildNumber;
+
+    try {
+      final updater = ShorebirdUpdater();
+      if (updater.isAvailable) {
+        final patch = await updater.readCurrentPatch();
+        _patchNumber = patch?.number;
+      }
+    } catch (e) {
+      // Non-fatal: e.g. standard flutter run/build without Shorebird engine
+      debugPrint('[AppInfo] Shorebird patch check skipped: $e');
+      _patchNumber = null;
+    }
   }
 
   static const double bottomMargin = 58;

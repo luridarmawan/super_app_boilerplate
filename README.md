@@ -119,6 +119,7 @@ make build
 | [Permission Helper.md](docs/Permission%20Helper.md) | Permission management |
 | [Change-Application-Id.md](docs/Change-Application-Id.md) | Change app ID tool |
 | [Release.md](docs/Release.md) | Release keystore & signing guide |
+| [Shorebird.md](docs/Shorebird.md) | Shorebird Code Push (opt-in OTA update guide) |
 | [Keystore.md](docs/Keystore.md) | Perintah keytool (debug keystore & SHA-1) |
 
 ## 📋 TODO (Pengembangan Lanjut)

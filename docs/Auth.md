@@ -148,6 +148,12 @@ Hal yang perlu diketahui:
   `POST /v1/auth/token/mfa { challenge, code }`.
 - **Perangkat.** `device` (nama aplikasi, versi, platform) tampil di Profil → Token API di web,
   tempat user bisa mencabut token tiap perangkat.
+- **Google Sign-In di iOS.** `GOOGLE_CLIENT_ID` di `.env` adalah Web Client ID (untuk `serverClientId`).
+  Di iOS, tetap buat **OAuth Client ID bertipe iOS** (sesuai Bundle ID), pasang ke `GIDClientID` dan
+  `CFBundleURLSchemes` (`com.googleusercontent.apps.<prefix>`) di `ios/Runner/Info.plist`, **serta**
+  daftarkan iOS Client ID tersebut di pengaturan server **Pengaturan → Keamanan → Google → Client id
+  Google aplikasi** (`security.google_app_client_ids`), karena SDK Google iOS mengisi claim `aud`
+  dengan iOS Client ID.
 - Verifikasi email dikirim server saat registrasi; kirim ulang dari aplikasi belum tersedia.
 
 ### Odoo Provider

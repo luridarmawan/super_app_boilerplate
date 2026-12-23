@@ -204,7 +204,7 @@ class SettingScreen extends ConsumerWidget {
                   leading: const Icon(Icons.info_outline),
                   title: Text(l10n.appVersion),
                   trailing: Text(
-                    AppInfo.version,
+                    AppInfo.versionWithPatch,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),

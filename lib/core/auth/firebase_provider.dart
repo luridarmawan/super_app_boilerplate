@@ -156,7 +156,7 @@ class FirebaseAuthProvider implements BaseAuthService {
       _authStateController.add(_currentUser);
       return AuthResult.success(_currentUser!);
     } catch (e) {
-      return AuthResult.failure('Login gagal: ${e.toString()}');
+      return AuthResult.failure('Gagal masuk: ${e.toString()}');
     }
   }
 
@@ -185,7 +185,7 @@ class FirebaseAuthProvider implements BaseAuthService {
       _authStateController.add(_currentUser);
       return AuthResult.success(_currentUser!);
     } catch (e) {
-      return AuthResult.failure('Registrasi gagal: ${e.toString()}');
+      return AuthResult.failure('Pendaftaran gagal: ${e.toString()}');
     }
   }
 
@@ -235,7 +235,7 @@ class FirebaseAuthProvider implements BaseAuthService {
       if (e.toString().contains('canceled') || e.toString().contains('cancelled')) {
         return AuthResult.failure('Login dibatalkan');
       }
-      return AuthResult.failure('Login Google gagal: ${e.toString()}');
+      return AuthResult.failure('Gagal masuk dengan Google: ${e.toString()}');
     }
   }
 
@@ -278,7 +278,7 @@ class FirebaseAuthProvider implements BaseAuthService {
       await Future.delayed(const Duration(milliseconds: 500));
       return AuthResult(success: true);
     } catch (e) {
-      return AuthResult.failure('Gagal mengirim email reset password');
+      return AuthResult.failure('Gagal mengirim email pengaturan ulang kata sandi');
     }
   }
 
@@ -318,9 +318,9 @@ class FirebaseAuthProvider implements BaseAuthService {
         _authStateController.add(_currentUser);
         return AuthResult.success(_currentUser!);
       }
-      return AuthResult.failure('User tidak ditemukan');
+      return AuthResult.failure('Pengguna tidak ditemukan');
     } catch (e) {
-      return AuthResult.failure('Gagal update profil');
+      return AuthResult.failure('Gagal memperbarui profil');
     }
   }
 

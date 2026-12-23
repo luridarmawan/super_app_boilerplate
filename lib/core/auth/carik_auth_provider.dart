@@ -116,7 +116,7 @@ class CarikAuthProvider implements BaseAuthService {
       return AuthResult.failure(_networkMessage(e));
     } catch (e) {
       debugPrint('[CARIK-AUTH] signIn error: $e');
-      return AuthResult.failure('Login gagal: $e');
+      return AuthResult.failure('Gagal masuk: $e');
     }
   }
 
@@ -137,6 +137,7 @@ class CarikAuthProvider implements BaseAuthService {
         'device': await _deviceName(),
       }, csrf: true);
       if (!res.ok) {
+        debugPrint('[CARIK-AUTH] Google sign-in rejected (${res.status} ${res.code}): ${res.message}');
         // Sesi Google dilepas agar user bisa memilih akun lain pada percobaan berikutnya.
         await _disconnectGoogle();
         return AuthResult.failure(res.message);
@@ -150,7 +151,7 @@ class CarikAuthProvider implements BaseAuthService {
         return AuthResult.failure('Login dibatalkan');
       }
       debugPrint('[CARIK-AUTH] Google sign-in error: $e');
-      return AuthResult.failure('Login Google gagal: $text');
+      return AuthResult.failure('Gagal masuk dengan Google: $text');
     }
   }
 
@@ -231,7 +232,7 @@ class CarikAuthProvider implements BaseAuthService {
           options: Options(headers: _bearer(token), contentType: Headers.jsonContentType),
         ),
       );
-      if (res == null) return AuthResult.failure('Sesi berakhir, silakan login kembali');
+      if (res == null) return AuthResult.failure('Sesi berakhir, silakan masuk kembali');
       return res.ok ? AuthResult(success: true) : AuthResult.failure(res.message);
     } on DioException catch (e) {
       return AuthResult.failure(_networkMessage(e));
@@ -241,7 +242,7 @@ class CarikAuthProvider implements BaseAuthService {
   @override
   Future<AuthResult> updateProfile({String? displayName, String? photoUrl}) async {
     final user = _currentUser;
-    if (user == null) return AuthResult.failure('User tidak ditemukan');
+    if (user == null) return AuthResult.failure('Pengguna tidak ditemukan');
     final body = <String, dynamic>{
       if (displayName != null && displayName.trim().isNotEmpty) 'name': displayName.trim(),
       'avatarUrl': ?photoUrl,
@@ -255,7 +256,7 @@ class CarikAuthProvider implements BaseAuthService {
           options: Options(headers: _bearer(token), contentType: Headers.jsonContentType),
         ),
       );
-      if (res == null) return AuthResult.failure('Sesi berakhir, silakan login kembali');
+      if (res == null) return AuthResult.failure('Sesi berakhir, silakan masuk kembali');
       if (!res.ok) return AuthResult.failure(res.message);
       final profile = res.data['user'];
       if (profile is Map<String, dynamic>) {
@@ -363,7 +364,7 @@ class CarikAuthProvider implements BaseAuthService {
     if (token == null || token.isEmpty) {
       throw DioException(
         requestOptions: RequestOptions(path: '/v1/auth/csrf-token'),
-        message: 'CSRF token tidak didapat (${res.status})',
+        message: 'Token CSRF tidak diperoleh (${res.status})',
       );
     }
     return {
@@ -396,7 +397,7 @@ class CarikAuthProvider implements BaseAuthService {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.sendTimeout:
-        return 'Koneksi timeout. Silakan coba lagi.';
+        return 'Waktu koneksi habis. Silakan coba lagi.';
       case DioExceptionType.connectionError:
         return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
       default:
@@ -490,6 +491,13 @@ class CarikAuthProvider implements BaseAuthService {
       if (json == null || json.isEmpty) return;
       final saved = AuthUser.fromJson(jsonDecode(json) as Map<String, dynamic>);
       final token = await SecureSessionStore.instance.readAuthToken();
+      if (token == null || token.isEmpty) {
+        debugPrint('[CARIK-AUTH] saved session has no token, clearing stale login state');
+        await _clearSavedUser();
+        _currentUser = null;
+        _authStateController.add(null);
+        return;
+      }
       _currentUser = saved.copyWith(jwt: token);
       _authStateController.add(_currentUser);
     } catch (e) {

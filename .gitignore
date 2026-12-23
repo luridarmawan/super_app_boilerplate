@@ -127,10 +127,17 @@ app.*.symbols
 # Firebase
 **/google-services.json
 
+# Pubspec (ignored in this boilerplate along with pubspec.lock [via *.lock] to avoid conflicts with derived apps.
+# In derived app repos, remove `pubspec.yaml`, uncomment `!pubspec.lock`, and commit both for reproducible builds)
 pubspec.yaml
+# !pubspec.lock
 
 # External Modules (managed by tool/manage_external_modules.dart)
 modules/
 !lib/modules/
 !modules/.gitkeep
 modules.yaml
+
+# Shorebird (opt-in; di boilerplate di-ignore agar app_id uji coba tidak terpakai app turunan.
+# Di repo aplikasi turunan yang memakai Shorebird, hapus baris ini dan commit shorebird.yaml)
+shorebird.yaml
