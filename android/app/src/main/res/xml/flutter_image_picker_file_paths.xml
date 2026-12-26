@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- This file overrides the image_picker_android plugin's default FileProvider
+     paths: the plugin manifest points its provider at
+     @xml/flutter_image_picker_file_paths, and app resources win over library
+     resources during the merge. The plugin only shares files from the app's
+     cache directory, so nothing wider is needed here. (An earlier revision of
+     this file also exposed the Pictures/Movies folders under external files
+     and the entire external storage via <external-path path="."/>.) -->
 <paths>
-    <external-files-path name="my_images" path="Pictures" />
-    <external-files-path name="my_videos" path="Movies" />
-    <cache-path name="cache" path="." />
-    <external-path name="external" path="." />
+    <cache-path name="cached_files" path="."/>
 </paths>
