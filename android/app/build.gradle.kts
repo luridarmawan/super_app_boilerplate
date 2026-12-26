@@ -114,11 +114,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Use release signing if key.properties exists, otherwise fallback to debug
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            // Sign with the release key when android/key.properties exists. When it
+            // does not, release artifacts are rejected by the task-graph check below
+            // instead of silently falling back to the debug key: a release signed
+            // with the well-known debug credentials is easy to ship by accident and
+            // the Play Store keeps the first signature a package ever gets.
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
             }
 
             // Enable R8 shrinking to reduce APK size
@@ -129,6 +131,24 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+// Fail fast when a release artifact is requested without android/key.properties.
+// Checked on the task graph — not at configuration time — so debug builds, tests,
+// and IDE sync keep working on machines that only have the debug key.
+gradle.taskGraph.whenReady {
+    val buildsReleaseArtifact = allTasks.any { task ->
+        task.name.matches(Regex("(assemble|bundle).*Release"))
+    }
+    if (buildsReleaseArtifact && !keystorePropertiesFile.exists()) {
+        throw GradleException(
+            "Release builds require android/key.properties, but none was found at " +
+                "${keystorePropertiesFile.absolutePath}. Copy android/key.properties.example " +
+                "to android/key.properties and set storePassword, keyPassword, keyAlias, and " +
+                "storeFile (see docs/Release.md and docs/Keystore.md). Release artifacts are " +
+                "no longer signed with the debug key as a fallback."
+        )
     }
 }
 
