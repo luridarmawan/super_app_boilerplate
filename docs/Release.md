@@ -256,6 +256,11 @@ storeFile=keystores/release.keystore
 
 > **Note:** Konfigurasi debug keystore bersifat **opsional**. Jika `debugStoreFile` tidak ada di `key.properties`, Gradle akan menggunakan default Android debug keystore dari home directory user.
 
+> **Penting:** `android/key.properties` **wajib ada untuk build release**. Sejak perbaikan
+> security hardening, build release tidak lagi fallback ke debug keystore — Gradle akan
+> gagal dengan pesan yang jelas jika file-nya tidak ada saat task `assembleRelease`/
+> `bundleRelease` dijalankan. Build debug dan test tetap jalan tanpa file tersebut.
+
 ### 2. Generate Release Keystore
 
 **Opsi A: Menggunakan Script (Recommended)**
@@ -343,10 +348,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            signingConfig = if (keystorePropertiesFile.exists() && keystoreProperties.containsKey("storeFile")) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            // key.properties wajib untuk build release; tanpa itu task release
+            // gagal lewat pemeriksaan task graph (bukan fallback ke debug key).
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -359,7 +364,7 @@ android {
 }
 ```
 
-> **Catatan:** Konfigurasi di atas mendukung custom debug keystore yang opsional. Jika properti `debugStoreFile` tidak ada, Gradle akan menggunakan default Android debug keystore.
+> **Catatan:** Konfigurasi di atas mendukung custom debug keystore yang opsional. Jika properti `debugStoreFile` tidak ada, Gradle akan menggunakan default Android debug keystore. Adapun build **release** membutuhkan `key.properties` — tanpa file itu, task `assembleRelease`/`bundleRelease` gagal dengan pesan yang jelas dan tidak lagi ditandatangani debug key secara diam-diam.
 
 ### 5. Daftarkan SHA-1 Release di Google Cloud Console
 
